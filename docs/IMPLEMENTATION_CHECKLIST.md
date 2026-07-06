@@ -1,0 +1,216 @@
+# VisionGuard AI Implementation Checklist
+
+Development must proceed phase by phase. Do not automatically continue to the next phase after completing a task. Each phase must include tests, verification, and documentation updates before it is considered complete.
+
+## Phase 0: Repository And Development Foundation
+
+Scope:
+
+- Establish backend, frontend, Edge Agent, infrastructure, and docs structure.
+- Add Docker Compose for local PostgreSQL, Redis, MinIO, backend, frontend, and Edge Agent development.
+- Add formatting, linting, type checking, test, and build commands.
+- Add environment variable documentation.
+
+Acceptance criteria:
+
+- Local services start from documented commands.
+- No secrets are committed.
+- Formatting, linting, type checking, tests, and builds have repeatable commands.
+- CI can run the same checks intended for local development.
+
+## Phase 1: Database Foundation
+
+Scope:
+
+- Configure PostgreSQL, SQLAlchemy, and Alembic.
+- Create initial migrations for organizations, users, roles or memberships, Edge devices, cameras, zones, events, event media, notifications, audit logs, and analytics-friendly indexes.
+- Use UUID primary keys.
+- Use UTC timestamps.
+- Add `organization_id` to every tenant-scoped table.
+- Store camera zones as normalized image coordinates between 0 and 1.
+
+Acceptance criteria:
+
+- A fresh database can be migrated from zero.
+- Migrations can be downgraded in development.
+- Tenant-scoped indexes exist for common queries.
+- Schema tests verify required constraints and `organization_id` fields.
+- No application source bypasses migrations for schema changes.
+
+## Phase 2: Authentication And Authorization
+
+Scope:
+
+- Implement secure staff authentication.
+- Implement role-based access for organization administrators, operators, viewers, and technical installers.
+- Bind authenticated users to organization membership.
+- Add protected API dependencies for current user and current organization.
+- Add audit logs for authentication and security-sensitive actions.
+
+Acceptance criteria:
+
+- Login, logout, token refresh or session renewal, and password handling are implemented securely.
+- Role permissions are enforced server-side.
+- Cross-organization access attempts fail.
+- Authentication tests cover success, failure, expiry, and unauthorized tenant access.
+- Passwords, tokens, and secrets never appear in logs.
+
+## Phase 3: Organization And Staff Management
+
+Scope:
+
+- Create organization profile APIs.
+- Create staff invitation and account management APIs.
+- Build responsive frontend screens for organization and staff management.
+- Add audit logs for staff creation, role changes, deactivation, and invitation events.
+
+Acceptance criteria:
+
+- Administrators can invite and manage staff in their organization.
+- Non-admin roles cannot change roles or invite privileged users.
+- Staff lists are filtered by `organization_id`.
+- Tests cover permissions and tenant isolation.
+
+## Phase 4: Edge Device Pairing And Heartbeat
+
+Scope:
+
+- Implement Edge Agent registration and pairing flow.
+- Issue scoped Edge Agent credentials.
+- Implement heartbeat ingestion.
+- Track Edge Agent status, version, queue depth, and last-seen timestamp.
+- Build frontend status surfaces.
+
+Acceptance criteria:
+
+- Edge devices can be paired to exactly one organization.
+- Heartbeats update status without exposing secrets.
+- Missing heartbeats mark devices degraded or offline after documented thresholds.
+- Tests cover invalid credentials, revoked devices, replay attempts, and tenant isolation.
+
+## Phase 5: Camera Registration And Health Monitoring
+
+Scope:
+
+- Register cameras through backend APIs and frontend screens.
+- Associate cameras with Edge Agents.
+- Store only safe camera metadata in the cloud.
+- Keep RTSP credentials local to the Edge Agent whenever possible.
+- Track camera heartbeat and health.
+
+Acceptance criteria:
+
+- Authorized users can add, update, disable, and view cameras for their organization.
+- Camera-health status appears in the dashboard.
+- RTSP credentials are never logged or returned by APIs.
+- Cross-organization camera access fails.
+
+## Phase 6: Zones And Alert Rules
+
+Scope:
+
+- Implement camera zone configuration with normalized coordinates.
+- Implement restricted-zone intrusion rules.
+- Implement crowd-threshold rules.
+- Configure notification recipients and cooldowns.
+
+Acceptance criteria:
+
+- Zone coordinates validate between 0 and 1.
+- Rules can be scoped to organization, camera, and zone.
+- Rule changes are audited.
+- Tests cover rule validation, permissions, and tenant isolation.
+
+## Phase 7: Simulated Events And Dashboard Workflow
+
+Scope:
+
+- Implement event ingestion using simulated events before real AI integration.
+- Implement event list, event detail, acknowledgement, and false-positive feedback.
+- Implement WebSocket real-time updates.
+- Implement in-app notification records.
+
+Acceptance criteria:
+
+- Simulated person, intrusion, and crowd events flow through the backend and dashboard.
+- WebSocket updates are tenant-scoped.
+- Acknowledgements and feedback are persisted and audited.
+- Idempotency prevents duplicate events and duplicate notification records.
+
+## Phase 8: Edge Agent Foundations
+
+Scope:
+
+- Create the Python Edge Agent runtime.
+- Implement configuration loading, device authentication, heartbeat, local queue, upload retry, camera adapters, and detector interfaces.
+- Add local media capture for snapshots and short clips.
+
+Acceptance criteria:
+
+- Edge Agent can connect to a test RTSP source or controlled local stream.
+- Offline queue persists across restarts.
+- Retry behavior is idempotent.
+- Heartbeat includes queue and camera status.
+- Unit and integration tests cover queue, retry, and authentication behavior.
+
+## Phase 9: Real AI Integration
+
+Scope:
+
+- Implement the first production person detector behind the detector interface.
+- Wire person detections into intrusion and crowd rule evaluation.
+- Capture event snapshots and clips from actual frame context.
+
+Acceptance criteria:
+
+- Real detector output matches the documented detector contract.
+- Person, intrusion, and crowd events are generated from controlled test footage.
+- Detector errors degrade gracefully without crashing the Edge Agent.
+- No fight, fall, fire, smoke, weapon, or face-recognition logic is introduced in the MVP.
+
+## Phase 10: Notifications
+
+Scope:
+
+- Implement email delivery.
+- Implement in-app notification delivery and read state.
+- Implement optional WhatsApp delivery behind a feature flag.
+- Add notification delivery logs and retries.
+
+Acceptance criteria:
+
+- Email notifications send for configured rules.
+- WhatsApp code path is disabled unless the feature flag is enabled.
+- Failed notification attempts retry safely and expose status.
+- Notification content avoids sensitive unnecessary personal data.
+
+## Phase 11: Basic Analytics And Audit Logs
+
+Scope:
+
+- Build analytics summaries for event counts by type, camera, time range, acknowledgement status, and false-positive rate.
+- Complete audit log coverage for security-sensitive and operational actions.
+- Add frontend analytics views.
+
+Acceptance criteria:
+
+- Analytics queries are tenant-isolated and indexed.
+- Audit logs are immutable through normal application APIs.
+- Tests cover analytics filters and audit creation.
+
+## Phase 12: Retention, Hardening, And Pilot Readiness
+
+Scope:
+
+- Implement media and metadata retention jobs.
+- Add rate limiting and input hardening.
+- Run end-to-end pilot scenarios.
+- Complete deployment and operations documentation.
+
+Acceptance criteria:
+
+- Retention jobs delete eligible snapshots and clips according to `/docs/MVP_SCOPE.md`.
+- Security checks confirm secrets are not logged.
+- End-to-end event flow works from Edge Agent to dashboard to acknowledgement.
+- Pilot success criteria in `/docs/MVP_SCOPE.md` are met or documented as gaps.
+

@@ -1,0 +1,118 @@
+# VisionGuard AI Security Rules
+
+VisionGuard AI processes school surveillance data. Security and privacy requirements are product requirements, not optional hardening work.
+
+## Authentication Rules
+
+- Require authenticated access for all application APIs except health checks and explicitly public setup endpoints.
+- Store passwords only with a strong password hashing algorithm.
+- Use secure session or token lifetimes with renewal and revocation support.
+- Protect privileged flows with additional verification when appropriate.
+- Edge Agents must authenticate with scoped credentials issued during pairing.
+- Disable or rotate credentials immediately when a staff account or Edge Agent is revoked.
+
+## Authorization Rules
+
+- Enforce authorization on the backend for every request.
+- Use role-based access control for administrators, operators, viewers, and technical installers.
+- Never rely on frontend route guards as the only authorization layer.
+- Scope every tenant resource by `organization_id`.
+- Use server-derived organization context, not request-body `organization_id`.
+- Return `404 Not Found` or `403 Forbidden` consistently without leaking cross-tenant resource existence.
+
+## Camera-Credential Handling
+
+- Never hardcode RTSP usernames, passwords, or URLs.
+- Never log RTSP credentials.
+- Never return RTSP credentials from staff-facing APIs.
+- Prefer keeping RTSP credentials on the Edge Agent inside the school network.
+- If any camera credential must be stored centrally, it must be encrypted with managed keys and access must be audited.
+- Redact credentials from exception messages, traces, analytics, and support exports.
+
+## Media-Access Controls
+
+- Continuous camera streams must remain inside the school network.
+- Store only event snapshots and short clips in object storage.
+- Media object keys must be tenant-partitioned.
+- Access to media requires backend authorization.
+- Signed URLs must be short-lived and must not be logged.
+- Deletion must follow the retention rules in `/docs/MVP_SCOPE.md`.
+
+## Input Validation
+
+- Validate all request bodies with typed schemas.
+- Validate UUIDs, enums, pagination values, timestamps, role names, event types, and notification channels.
+- Validate normalized zone coordinates are between 0 and 1.
+- Reject unsupported event types in the first MVP.
+- Sanitize user-visible strings to prevent injection and cross-site scripting.
+- Apply size limits to uploads and JSON bodies.
+
+## Audit Logging
+
+Audit logs are required for:
+
+- Login success and failure where useful for security monitoring.
+- Logout and session revocation.
+- Staff invitation, role change, deactivation, and deletion.
+- Edge Agent pairing, credential rotation, and revocation.
+- Camera creation, update, disablement, and deletion.
+- Zone and alert-rule changes.
+- Event acknowledgement and false-positive feedback.
+- Notification setting changes.
+- Media deletion and retention jobs.
+
+Audit logs must include:
+
+- `organization_id`.
+- Actor type and actor id where available.
+- Action.
+- Target resource type and id.
+- UTC timestamp.
+- Request id or correlation id.
+- Safe metadata only.
+
+Audit logs must not include passwords, tokens, RTSP credentials, signed URLs, or raw media.
+
+## Secret Management
+
+- Keep secrets in environment variables, local secret stores, or managed secret services.
+- Do not commit `.env` files with real values.
+- Document required environment variables with safe examples.
+- Rotate secrets after suspected exposure.
+- Never print secrets during startup validation.
+- Provider API keys for email, WhatsApp, object storage, database, and Redis must be server-side only.
+
+## Edge-Device Authentication
+
+- Pair Edge Agents through an explicit pairing flow.
+- Pairing tokens must be single-use, short-lived, and scoped to one organization.
+- Edge Agent credentials must be unique per device.
+- Heartbeat and event ingestion must verify device status and organization ownership.
+- Revoked devices cannot send heartbeat, upload media, or ingest events.
+- Replay protection must use timestamps, request ids, signatures, or idempotency keys as appropriate.
+
+## Privacy Requirements For School Surveillance Data
+
+- Collect the minimum media needed to investigate an event.
+- Do not implement face recognition in the first MVP.
+- Do not use event media for model training without explicit written approval and a separate data-processing agreement.
+- Restrict media and event access by role.
+- Retain media only for documented retention windows.
+- Support administrator-controlled deletion where policy allows.
+- Avoid exposing student identities in notification text unless explicitly required and legally approved.
+- Keep operational logs free of raw surveillance media and sensitive personal data.
+
+## Notification Security
+
+- Email and WhatsApp notifications must include only the minimum necessary event details.
+- WhatsApp is disabled unless enabled by feature flag and organization configuration.
+- Notification delivery logs must store provider status and safe identifiers, not message secrets.
+- Links in notifications must require authentication unless they are short-lived, scoped, and explicitly approved.
+
+## Incident Response Baseline
+
+- Treat leaked credentials, cross-tenant access, unauthorized media access, and audit-log tampering as high-severity incidents.
+- Preserve relevant audit logs during investigation.
+- Rotate affected credentials promptly.
+- Document root cause and remediation before closing the incident.
+
