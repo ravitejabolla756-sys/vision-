@@ -1,0 +1,85 @@
+# VisionGuard AI
+
+VisionGuard AI is a modular-monolith school safety platform with a Next.js web frontend, a FastAPI backend, and a separate Python Edge Agent. The repository now includes the foundation layer plus the first secure staff-authentication contract that later operational phases build on.
+
+## Architecture Summary
+
+- `frontend/`: Next.js App Router application with public login/signup, protected dashboard/profile routes, and backend-cookie session integration.
+- `backend/`: FastAPI service with health/readiness endpoints plus owner registration, login, session refresh, logout, and current-user APIs backed by secure cookies and refresh-token rotation.
+- `edge-agent/`: separate Python package for future device-side runtime concerns, currently limited to configuration, logging, and CLI health/version commands.
+- `infrastructure/`: deployment and infrastructure notes for the current phase.
+- `docker-compose.yml`: local development stack for PostgreSQL, Redis, MinIO, backend, and frontend.
+
+## Prerequisites
+
+- Node.js 20 or newer
+- npm 10 or newer
+- `uv` for Python dependency management
+- Python 3.12 for the target backend and edge-agent runtime
+- Docker Desktop with Docker Compose for full containerized local validation
+
+## Environment Setup
+
+Create a local `.env` file from `.env.example` and adjust values only for your machine or local network. The defaults are safe for development and must not be used in production.
+
+## Local Setup
+
+Containerized workflow:
+
+```bash
+cp .env.example .env
+make dev
+```
+
+Native workflow:
+
+```bash
+cp .env.example .env
+make setup
+```
+
+## Docker Commands
+
+- `make dev`: start the local stack with rebuilds
+- `make stop`: stop containers
+- `make restart`: rebuild and restart containers
+- `make logs`: stream Docker Compose logs
+- `make build`: build container images
+- `make clean`: remove containers, volumes, and orphans
+
+## Native Development Commands
+
+- `uv run --directory backend uvicorn app.main:app --reload`
+- `uv run --directory backend visionguard-db seed`
+- `uv run --directory backend visionguard-db reset --force`
+- `cd frontend && npm run dev`
+- `uv run --directory edge-agent visionguard-edge health`
+
+## Testing Commands
+
+- `make test`
+- `make lint`
+- `make format`
+- `make typecheck`
+- `cd frontend && npm run build`
+- `uv run --directory backend alembic upgrade head`
+
+## Service URLs
+
+- Frontend: `http://localhost:3000`
+- Backend API: `http://localhost:8000`
+- Backend health: `http://localhost:8000/health`
+- Backend versioned health: `http://localhost:8000/api/v1/health`
+- Backend readiness: `http://localhost:8000/api/v1/readiness`
+- Backend current session: `http://localhost:8000/api/v1/auth/me`
+- MinIO API: `http://localhost:9000`
+- MinIO Console: `http://localhost:9001`
+
+## Troubleshooting
+
+- If `make setup` fails, ensure `uv`, `node`, and `npm` are installed and on `PATH`.
+- If backend or edge-agent commands fail locally, verify you are using Python 3.12 for full runtime compatibility.
+- If Docker commands fail, install Docker Desktop and confirm `docker compose` is available.
+- If the frontend cannot reach the backend, check `NEXT_PUBLIC_API_BASE_URL` in `.env`.
+- The database seed command prints a development-only owner password if `BACKEND_SEED_OWNER_PASSWORD` is unset.
+- Authentication uses `BACKEND_AUTH_SECRET_KEY`; change the development value before sharing an environment with anyone else.

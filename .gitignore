@@ -6,6 +6,8 @@
 # Python
 __pycache__/
 *.py[cod]
+*.db
+*.sqlite3
 .venv/
 venv/
 .pytest_cache/
@@ -18,6 +20,7 @@ node_modules/
 dist/
 build/
 coverage/
+*.tsbuildinfo
 
 # IDE and operating system
 .vscode/
@@ -27,6 +30,11 @@ Thumbs.db
 
 # Logs and temporary files
 *.log
+.coverage
+.pytest_cache/
+.turbo/
+.vercel/
+.vite/
 tmp/
 temp/
 
@@ -44,3 +52,10 @@ uploads/
 *.key
 *.crt
 secrets/
+
+# Package managers
+package-lock.json.*
+pnpm-debug.log*
+
+# Python build artifacts
+*.egg-info/

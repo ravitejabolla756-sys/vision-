@@ -1,0 +1,66 @@
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env"), env_file_encoding="utf-8", case_sensitive=False
+    )
+
+    environment: str = Field(default="development", alias="VISIONGUARD_ENV")
+    log_level: str = Field(default="INFO", alias="VISIONGUARD_LOG_LEVEL")
+    host: str = Field(default="0.0.0.0", alias="BACKEND_HOST")
+    port: int = Field(default=8000, alias="BACKEND_PORT")
+    api_v1_prefix: str = Field(default="/api/v1", alias="BACKEND_API_V1_PREFIX")
+    database_url: str = Field(alias="BACKEND_DATABASE_URL")
+    redis_url: str = Field(alias="BACKEND_REDIS_URL")
+    object_storage_endpoint: str = Field(alias="BACKEND_OBJECT_STORAGE_ENDPOINT")
+    object_storage_access_key: str = Field(alias="BACKEND_OBJECT_STORAGE_ACCESS_KEY")
+    object_storage_secret_key: str = Field(alias="BACKEND_OBJECT_STORAGE_SECRET_KEY")
+    object_storage_bucket: str = Field(alias="BACKEND_OBJECT_STORAGE_BUCKET")
+    object_storage_region: str = Field(default="us-east-1", alias="BACKEND_OBJECT_STORAGE_REGION")
+    object_storage_secure: bool = Field(default=False, alias="BACKEND_OBJECT_STORAGE_SECURE")
+    dev_reset_allowed: bool = Field(default=False, alias="BACKEND_DEV_RESET_ALLOWED")
+    seed_owner_email: str = Field(
+        default="owner@demo.visionguard.local",
+        alias="BACKEND_SEED_OWNER_EMAIL",
+    )
+    seed_owner_password: str | None = Field(default=None, alias="BACKEND_SEED_OWNER_PASSWORD")
+    cors_origins_raw: str = Field(default="http://localhost:3000", alias="BACKEND_CORS_ORIGINS")
+    auth_secret_key: str = Field(alias="BACKEND_AUTH_SECRET_KEY")
+    access_token_ttl_minutes: int = Field(default=15, alias="BACKEND_ACCESS_TOKEN_TTL_MINUTES")
+    refresh_token_ttl_days: int = Field(default=7, alias="BACKEND_REFRESH_TOKEN_TTL_DAYS")
+    access_cookie_name: str = Field(
+        default="visionguard_access", alias="BACKEND_ACCESS_COOKIE_NAME"
+    )
+    refresh_cookie_name: str = Field(
+        default="visionguard_refresh", alias="BACKEND_REFRESH_COOKIE_NAME"
+    )
+    csrf_cookie_name: str = Field(default="visionguard_csrf", alias="BACKEND_CSRF_COOKIE_NAME")
+    csrf_header_name: str = Field(default="X-CSRF-Token", alias="BACKEND_CSRF_HEADER_NAME")
+    auth_cookie_secure: bool = Field(default=False, alias="BACKEND_AUTH_COOKIE_SECURE")
+    auth_cookie_samesite: Literal["lax", "strict", "none"] = Field(
+        default="lax",
+        alias="BACKEND_AUTH_COOKIE_SAMESITE",
+    )
+    auth_cookie_domain: str | None = Field(default=None, alias="BACKEND_AUTH_COOKIE_DOMAIN")
+    auth_cookie_path: str = Field(default="/", alias="BACKEND_AUTH_COOKIE_PATH")
+    frontend_app_url: str = Field(default="http://localhost:3000", alias="NEXT_PUBLIC_APP_URL")
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins_raw.split(",") if origin.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+def reset_settings_cache() -> None:
+    get_settings.cache_clear()

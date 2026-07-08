@@ -1,0 +1,22 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  @apply min-h-screen bg-mist text-ink antialiased;
+  background-image:
+    linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.7),
+      rgba(237, 242, 247, 0.92)
+    ),
+    radial-gradient(circle at top left, rgba(180, 83, 9, 0.12), transparent 32%);
+}
+
+a {
+  @apply transition-colors;
+}
