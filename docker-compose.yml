@@ -48,7 +48,7 @@ services:
       - visionguard
 
   minio-init:
-    image: minio/mc:RELEASE.2025-01-17T19-22-54Z
+    image: minio/mc:RELEASE.2025-01-17T23-25-50Z
     depends_on:
       minio:
         condition: service_healthy
@@ -91,6 +91,12 @@ services:
       BACKEND_OBJECT_STORAGE_BUCKET: ${BACKEND_OBJECT_STORAGE_BUCKET}
       BACKEND_OBJECT_STORAGE_REGION: ${BACKEND_OBJECT_STORAGE_REGION}
       BACKEND_OBJECT_STORAGE_SECURE: ${BACKEND_OBJECT_STORAGE_SECURE}
+      BACKEND_AUTH_SECRET_KEY: ${BACKEND_AUTH_SECRET_KEY}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     ports:
       - "8000:8000"
     networks:
@@ -101,10 +107,15 @@ services:
       context: ./frontend
     depends_on:
       backend:
-        condition: service_started
+        condition: service_healthy
     environment:
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
       NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:3000 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     ports:
       - "3000:3000"
     networks:
@@ -118,4 +129,3 @@ volumes:
 networks:
   visionguard:
     driver: bridge
-

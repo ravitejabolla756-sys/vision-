@@ -10,14 +10,18 @@ def test_health_root(client: TestClient) -> None:
     response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json()["status"] == "ok"
+    body = response.json()
+    assert body["data"]["status"] == "ok"
+    assert body["meta"]["request_id"]
 
 
 def test_health_versioned(client: TestClient) -> None:
     response = client.get("/api/v1/health")
 
     assert response.status_code == 200
-    assert response.json()["service"] == "visionguard-backend"
+    body = response.json()
+    assert body["data"]["service"] == "visionguard-backend"
+    assert body["meta"]["request_id"]
 
 
 def test_readiness_success(client: TestClient, monkeypatch: MonkeyPatch) -> None:
@@ -33,7 +37,10 @@ def test_readiness_success(client: TestClient, monkeypatch: MonkeyPatch) -> None
     response = client.get("/api/v1/readiness")
 
     assert response.status_code == 200
-    assert response.json()["status"] == "ready"
+    body = response.json()
+    assert body["data"]["status"] == "ready"
+    assert body["data"]["components"]["postgresql"] == "ok"
+    assert body["meta"]["request_id"]
 
 
 def test_readiness_failure(client: TestClient, monkeypatch: MonkeyPatch) -> None:
@@ -49,3 +56,7 @@ def test_readiness_failure(client: TestClient, monkeypatch: MonkeyPatch) -> None
     response = client.get("/api/v1/readiness")
 
     assert response.status_code == 503
+    body = response.json()
+    assert body["data"]["status"] == "degraded"
+    assert body["data"]["components"]["postgresql"] == "error"
+    assert body["meta"]["request_id"]

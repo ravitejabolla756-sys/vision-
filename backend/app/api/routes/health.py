@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Response, status
 
+from app.api.responses import success_response
 from app.core.config import get_settings
 from app.services.readiness import ReadinessService
 
@@ -20,13 +21,13 @@ def health_payload() -> dict[str, str]:
 
 
 @router.get("/health")
-async def health_root() -> dict[str, str]:
-    return health_payload()
+async def health_root() -> dict[str, object]:
+    return success_response(health_payload())
 
 
 @router.get(f"{API_V1_PREFIX}/health")
-async def health_api() -> dict[str, str]:
-    return health_payload()
+async def health_api() -> dict[str, object]:
+    return success_response(health_payload())
 
 
 @router.get(f"{API_V1_PREFIX}/readiness")
@@ -35,4 +36,4 @@ async def readiness(response: Response) -> dict[str, object]:
     result = await ReadinessService.from_settings(settings).run_checks()
     if result["status"] != "ready":
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-    return result
+    return success_response(result)

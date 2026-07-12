@@ -17,7 +17,8 @@ from app.api.schemas.auth import LoginRequest, RegisterRequest
 from app.core.config import Settings, get_settings
 from app.services.auth import AuthService
 
-router = APIRouter()
+API_V1_PREFIX = get_settings().api_v1_prefix
+router = APIRouter(prefix=f"{API_V1_PREFIX}/auth")
 
 
 def _client_ip(request: Request) -> str | None:
@@ -30,7 +31,7 @@ def _user_agent(request: Request) -> str | None:
     return user_agent[:512] if user_agent else None
 
 
-@router.post("/api/v1/auth/register", status_code=status.HTTP_201_CREATED)
+@router.post("/register", status_code=status.HTTP_201_CREATED)
 def register(
     payload: RegisterRequest,
     request: Request,
@@ -46,7 +47,7 @@ def register(
     return success_response(session_result.payload.model_dump())
 
 
-@router.post("/api/v1/auth/login")
+@router.post("/login")
 def login(
     payload: LoginRequest,
     request: Request,
@@ -62,7 +63,7 @@ def login(
     return success_response(session_result.payload.model_dump())
 
 
-@router.get("/api/v1/auth/me")
+@router.get("/me")
 def me(auth: Annotated[AuthContext, Depends(get_current_auth)]) -> dict[str, object]:
     return success_response(
         {
@@ -84,7 +85,7 @@ def me(auth: Annotated[AuthContext, Depends(get_current_auth)]) -> dict[str, obj
     )
 
 
-@router.post("/api/v1/auth/refresh")
+@router.post("/refresh")
 def refresh(
     request: Request,
     response: Response,
@@ -108,7 +109,7 @@ def refresh(
     return success_response(session_result.payload.model_dump())
 
 
-@router.post("/api/v1/auth/logout")
+@router.post("/logout")
 def logout(
     request: Request,
     response: Response,
