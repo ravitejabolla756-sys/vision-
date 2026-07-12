@@ -10,6 +10,7 @@ from app.db.models import (
     Notification,
     Organization,
     RefreshToken,
+    StaffInvitation,
     User,
     Zone,
 )
@@ -26,6 +27,7 @@ __all__ = [
     "Notification",
     "Organization",
     "RefreshToken",
+    "StaffInvitation",
     "User",
     "Zone",
 ]

@@ -53,6 +53,12 @@ class Settings(BaseSettings):
     )
     auth_cookie_domain: str | None = Field(default=None, alias="BACKEND_AUTH_COOKIE_DOMAIN")
     auth_cookie_path: str = Field(default="/", alias="BACKEND_AUTH_COOKIE_PATH")
+    invitation_ttl_hours: int = Field(
+        default=72,
+        ge=1,
+        le=720,
+        alias="BACKEND_INVITATION_TTL_HOURS",
+    )
     frontend_app_url: str = Field(default="http://localhost:3000", alias="NEXT_PUBLIC_APP_URL")
 
     @property

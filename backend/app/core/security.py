@@ -53,6 +53,7 @@ def create_access_token(
     subject: str,
     organization_id: str,
     role: str,
+    session_version: int,
     ttl_minutes: int,
     now: datetime | None = None,
 ) -> str:
@@ -62,6 +63,7 @@ def create_access_token(
         "sub": subject,
         "organization_id": organization_id,
         "role": role,
+        "session_version": session_version,
         "type": "access",
         "iat": int(issued_at.timestamp()),
         "exp": int(expires_at.timestamp()),

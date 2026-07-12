@@ -12,6 +12,7 @@ from app.api.dependencies.auth import (
     require_csrf,
 )
 from app.api.errors import ApiError
+from app.api.request import client_ip, user_agent
 from app.api.responses import success_response
 from app.api.schemas.auth import LoginRequest, RegisterRequest
 from app.core.config import Settings, get_settings
@@ -19,16 +20,6 @@ from app.services.auth import AuthService
 
 API_V1_PREFIX = get_settings().api_v1_prefix
 router = APIRouter(prefix=f"{API_V1_PREFIX}/auth")
-
-
-def _client_ip(request: Request) -> str | None:
-    client = request.client
-    return client.host if client is not None else None
-
-
-def _user_agent(request: Request) -> str | None:
-    user_agent = request.headers.get("user-agent")
-    return user_agent[:512] if user_agent else None
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
@@ -40,8 +31,8 @@ def register(
 ) -> dict[str, object]:
     session_result = auth_service.register_owner(
         payload,
-        ip_address=_client_ip(request),
-        user_agent=_user_agent(request),
+        ip_address=client_ip(request),
+        user_agent=user_agent(request),
     )
     auth_service.apply_session_cookies(response, session_result)
     return success_response(session_result.payload.model_dump())
@@ -56,8 +47,8 @@ def login(
 ) -> dict[str, object]:
     session_result = auth_service.login(
         payload,
-        ip_address=_client_ip(request),
-        user_agent=_user_agent(request),
+        ip_address=client_ip(request),
+        user_agent=user_agent(request),
     )
     auth_service.apply_session_cookies(response, session_result)
     return success_response(session_result.payload.model_dump())
@@ -102,8 +93,8 @@ def refresh(
         )
     session_result = auth_service.refresh(
         refresh_token,
-        ip_address=_client_ip(request),
-        user_agent=_user_agent(request),
+        ip_address=client_ip(request),
+        user_agent=user_agent(request),
     )
     auth_service.apply_session_cookies(response, session_result)
     return success_response(session_result.payload.model_dump())
@@ -122,7 +113,7 @@ def logout(
     auth_service.logout(
         refresh_token,
         current_user=auth.user if auth is not None else None,
-        ip_address=_client_ip(request),
+        ip_address=client_ip(request),
     )
     auth_service.clear_session_cookies(response)
     return success_response({"logged_out": True})

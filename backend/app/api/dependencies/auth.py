@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -17,7 +19,7 @@ from app.services.auth import AuthService
 @dataclass(slots=True)
 class AuthContext:
     user: User
-    organization_id: str
+    organization_id: uuid.UUID
     role: UserRole
 
 
@@ -44,7 +46,7 @@ def get_current_auth(
     authenticated = auth_service.get_authenticated_user(access_token)
     return AuthContext(
         user=authenticated.user,
-        organization_id=str(authenticated.organization.id),
+        organization_id=authenticated.organization.id,
         role=authenticated.user.role,
     )
 
@@ -67,12 +69,12 @@ def get_optional_auth(
         return None
     return AuthContext(
         user=authenticated.user,
-        organization_id=str(authenticated.organization.id),
+        organization_id=authenticated.organization.id,
         role=authenticated.user.role,
     )
 
 
-def require_roles(*roles: UserRole) -> object:
+def require_roles(*roles: UserRole) -> Callable[[AuthContext], AuthContext]:
     allowed = set(roles)
 
     def dependency(auth: Annotated[AuthContext, Depends(get_current_auth)]) -> AuthContext:

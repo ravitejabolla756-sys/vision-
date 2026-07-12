@@ -3,6 +3,7 @@ from pathlib import Path
 from pytest import MonkeyPatch
 
 from app.core.config import Settings
+from app.db.session import get_engine
 
 
 def test_settings_ignore_unrelated_shared_environment_values(
@@ -30,3 +31,7 @@ def test_settings_ignore_unrelated_shared_environment_values(
     settings = Settings(_env_file=env_file)
 
     assert settings.object_storage_bucket == "test-bucket"
+
+
+def test_database_engine_hides_query_parameters() -> None:
+    assert get_engine().hide_parameters is True

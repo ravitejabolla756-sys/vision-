@@ -36,8 +36,50 @@ def test_alembic_upgrade_and_current(tmp_path: Path, monkeypatch: MonkeyPatch) -
         ).scalar_one()
 
     assert "organizations" in tables
+    assert "staff_invitations" in tables
     assert "events" in tables
-    assert current_revision == "20250706_01"
+    assert current_revision == "20250713_02"
+
+
+def test_alembic_downgrade_and_reupgrade_task1(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    database_url = f"sqlite+pysqlite:///{tmp_path / 'task1-cycle.db'}"
+    monkeypatch.setenv("BACKEND_DATABASE_URL", database_url)
+    reset_settings_cache()
+    reset_engine_cache()
+    config = make_alembic_config(database_url)
+
+    command.upgrade(config, "head")
+    command.downgrade(config, "20250706_01")
+
+    engine = create_engine(database_url)
+    with engine.connect() as connection:
+        tables_after_downgrade = inspect(connection).get_table_names()
+        columns_after_downgrade = {
+            column["name"] for column in inspect(connection).get_columns("organizations")
+        }
+        user_columns_after_downgrade = {
+            column["name"] for column in inspect(connection).get_columns("users")
+        }
+    assert "staff_invitations" not in tables_after_downgrade
+    assert "address" not in columns_after_downgrade
+    assert "session_version" not in user_columns_after_downgrade
+    engine.dispose()
+
+    command.upgrade(config, "head")
+    engine = create_engine(database_url)
+    with engine.connect() as connection:
+        current_revision = connection.execute(
+            text("SELECT version_num FROM alembic_version")
+        ).scalar_one()
+        tables_after_upgrade = inspect(connection).get_table_names()
+        user_columns_after_upgrade = {
+            column["name"] for column in inspect(connection).get_columns("users")
+        }
+
+    assert current_revision == "20250713_02"
+    assert "staff_invitations" in tables_after_upgrade
+    assert "session_version" in user_columns_after_upgrade
+    engine.dispose()
 
 
 def test_alembic_downgrade_to_base(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:

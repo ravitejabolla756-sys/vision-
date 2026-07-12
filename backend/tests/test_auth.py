@@ -85,6 +85,22 @@ def test_login_and_me_round_trip(client: TestClient, app_schema: None) -> None:
     assert me_response.json()["data"]["user"]["email"] == "owner@roundtrip.example.com"
 
 
+def test_registration_normalizes_email(client: TestClient, app_schema: None) -> None:
+    response = client.post(
+        "/api/v1/auth/register",
+        json={
+            "organization_name": "Normalized School",
+            "email": "Owner@Normalized.Example.com",
+            "password": "Password1",
+            "first_name": "Normalized",
+            "last_name": "Owner",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["data"]["user"]["email"] == "owner@normalized.example.com"
+
+
 def test_login_requires_organization_context_for_duplicate_email(
     client: TestClient, app_schema: None
 ) -> None:

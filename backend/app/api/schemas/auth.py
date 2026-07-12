@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from app.api.schemas.validators import validate_password_strength
+
 
 class RegisterRequest(BaseModel):
     organization_name: str = Field(min_length=2, max_length=255)
@@ -16,11 +18,7 @@ class RegisterRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def validate_password_strength(cls, value: str) -> str:
-        has_upper = any(character.isupper() for character in value)
-        has_digit = any(character.isdigit() for character in value)
-        if not has_upper or not has_digit:
-            raise ValueError("password must include at least one uppercase character and one digit")
-        return value
+        return validate_password_strength(value)
 
 
 class LoginRequest(BaseModel):

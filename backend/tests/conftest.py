@@ -26,7 +26,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.config import reset_settings_cache
 from app.db import Base
-from app.db.session import reset_engine_cache
+from app.db.session import get_engine, reset_engine_cache
 from app.main import app
 
 
@@ -58,5 +58,16 @@ def db_session() -> Generator[Session, None, None]:
         yield session
     finally:
         session.close()
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+@pytest.fixture
+def app_schema() -> Generator[None, None, None]:
+    engine = get_engine()
+    Base.metadata.create_all(engine)
+    try:
+        yield
+    finally:
         Base.metadata.drop_all(engine)
         engine.dispose()

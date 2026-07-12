@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from app.core.security import hash_secret
@@ -22,6 +22,7 @@ from app.db.models import (
     Event,
     Organization,
     RefreshToken,
+    StaffInvitation,
     User,
     Zone,
 )
@@ -65,6 +66,21 @@ def make_refresh_token(user_id: object, **overrides: object) -> RefreshToken:
     }
     values.update(overrides)
     return RefreshToken(**values)
+
+
+def make_staff_invitation(
+    organization_id: object, invited_by_user_id: object, **overrides: object
+) -> StaffInvitation:
+    values = {
+        "organization_id": organization_id,
+        "email": f"invite-{uuid4().hex[:6]}@acme.local",
+        "role": UserRole.OPERATOR,
+        "token_hash": hash_secret("invitation-token"),
+        "expires_at": datetime.now(UTC) + timedelta(days=365),
+        "invited_by_user_id": invited_by_user_id,
+    }
+    values.update(overrides)
+    return StaffInvitation(**values)
 
 
 def make_edge_device(organization_id: object, **overrides: object) -> EdgeDevice:

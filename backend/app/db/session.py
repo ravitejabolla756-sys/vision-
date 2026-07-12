@@ -15,7 +15,11 @@ from app.core.config import get_settings
 @lru_cache
 def get_engine() -> Engine:
     settings = get_settings()
-    engine_kwargs: dict[str, Any] = {"pool_pre_ping": True, "future": True}
+    engine_kwargs: dict[str, Any] = {
+        "pool_pre_ping": True,
+        "future": True,
+        "hide_parameters": True,
+    }
     if settings.database_url.startswith("sqlite"):
         engine_kwargs["connect_args"] = {"check_same_thread": False}
         if settings.database_url.endswith(":memory:"):

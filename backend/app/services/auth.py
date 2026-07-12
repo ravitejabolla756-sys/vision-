@@ -83,7 +83,7 @@ class AuthService:
         organization = Organization(
             name=payload.organization_name.strip(),
             slug=slug,
-            email=payload.email,
+            email=str(payload.email).lower(),
             phone=payload.phone,
             city=payload.city,
             country="IN",
@@ -97,7 +97,7 @@ class AuthService:
 
         user = User(
             organization_id=organization.id,
-            email=payload.email,
+            email=str(payload.email).lower(),
             password_hash=hash_secret(payload.password),
             first_name=payload.first_name.strip(),
             last_name=payload.last_name.strip(),
@@ -311,6 +311,14 @@ class AuthService:
                 message="Authentication is required.",
             )
 
+        token_session_version = payload.get("session_version", 0)
+        if type(token_session_version) is not int or token_session_version != user.session_version:
+            raise ApiError(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                code="AUTH_INVALID",
+                message="Authentication is required.",
+            )
+
         return AuthenticatedUser(user=user, organization=user.organization)
 
     def apply_session_cookies(self, response: Response, session_result: SessionResult) -> None:
@@ -375,6 +383,7 @@ class AuthService:
             subject=str(user.id),
             organization_id=str(organization.id),
             role=user.role.value,
+            session_version=user.session_version,
             ttl_minutes=self.settings.access_token_ttl_minutes,
             now=now,
         )

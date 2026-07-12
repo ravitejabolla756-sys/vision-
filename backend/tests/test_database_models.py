@@ -23,6 +23,7 @@ from tests.factories import (
     make_event,
     make_organization,
     make_refresh_token,
+    make_staff_invitation,
     make_user,
     make_zone,
 )
@@ -91,6 +92,35 @@ def test_same_email_allowed_across_organizations(db_session: Session) -> None:
         ]
     )
     db_session.commit()
+
+
+def test_duplicate_pending_invitation_within_organization_rejected(
+    db_session: Session,
+) -> None:
+    organization = make_organization(slug="invitation-org")
+    db_session.add(organization)
+    db_session.flush()
+    inviter = make_user(organization.id)
+    db_session.add(inviter)
+    db_session.flush()
+    db_session.add(
+        make_staff_invitation(
+            organization.id,
+            inviter.id,
+            email="pending@school.local",
+        )
+    )
+    db_session.commit()
+    db_session.add(
+        make_staff_invitation(
+            organization.id,
+            inviter.id,
+            email="pending@school.local",
+        )
+    )
+
+    with pytest.raises(IntegrityError):
+        db_session.commit()
 
 
 def test_duplicate_edge_event_rejected(db_session: Session) -> None:
