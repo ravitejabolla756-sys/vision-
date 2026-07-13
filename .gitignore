@@ -55,6 +55,8 @@ secrets/
 .visionguard-edge/
 edge-agent/identity.json
 edge-agent/device-identity.json
+edge-agent/config.json
+edge-agent/.config-cache/
 
 # Package managers
 package-lock.json.*

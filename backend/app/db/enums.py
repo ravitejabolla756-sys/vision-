@@ -32,15 +32,18 @@ class DeviceStatus(StrEnum):
 
 
 class CameraStatus(StrEnum):
+    PENDING = "pending"
     ONLINE = "online"
     OFFLINE = "offline"
     DEGRADED = "degraded"
+    ERROR = "error"
     DISABLED = "disabled"
 
 
 class ZoneType(StrEnum):
     RESTRICTED = "restricted"
     CROWD = "crowd"
+    ENTRY_EXIT = "entry_exit"
     GENERIC = "generic"
 
 

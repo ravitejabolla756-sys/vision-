@@ -77,6 +77,30 @@ class Settings(BaseSettings):
         le=3600,
         alias="BACKEND_EDGE_OFFLINE_THRESHOLD_SECONDS",
     )
+    camera_health_expected_interval_seconds: int = Field(
+        default=30,
+        ge=5,
+        le=3600,
+        alias="BACKEND_CAMERA_HEALTH_EXPECTED_INTERVAL_SECONDS",
+    )
+    camera_offline_threshold_seconds: int = Field(
+        default=120,
+        ge=30,
+        le=86400,
+        alias="BACKEND_CAMERA_OFFLINE_THRESHOLD_SECONDS",
+    )
+    camera_health_max_batch_size: int = Field(
+        default=50,
+        ge=1,
+        le=200,
+        alias="BACKEND_CAMERA_HEALTH_MAX_BATCH_SIZE",
+    )
+    camera_health_history_limit: int = Field(
+        default=100,
+        ge=1,
+        le=500,
+        alias="BACKEND_CAMERA_HEALTH_HISTORY_LIMIT",
+    )
     frontend_app_url: str = Field(default="http://localhost:3000", alias="NEXT_PUBLIC_APP_URL")
 
     @property

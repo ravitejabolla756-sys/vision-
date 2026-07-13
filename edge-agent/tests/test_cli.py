@@ -13,6 +13,13 @@ from visionguard_edge.client import PairingResult
 from visionguard_edge.identity import DeviceIdentity
 
 
+class FakeConfigCache:
+    path = "config.json"
+
+    def load(self) -> None:
+        return None
+
+
 def test_version_command(capsys: CaptureFixture[str], monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setattr("sys.argv", ["visionguard-edge", "version"])
 
@@ -56,7 +63,7 @@ def test_status_command_outputs_safe_fields(
     monkeypatch.setattr("sys.argv", ["visionguard-edge", "status"])
     monkeypatch.setattr(
         "visionguard_edge.cli._components",
-        lambda _settings: (FakeStore(), FakeClient()),
+        lambda _settings: (FakeStore(), FakeClient(), FakeConfigCache()),
     )
 
     exit_code = main()
@@ -85,7 +92,7 @@ def test_run_command_shuts_down_cleanly(
     monkeypatch.setattr("sys.argv", ["visionguard-edge", "run"])
     monkeypatch.setattr(
         "visionguard_edge.cli._components",
-        lambda _settings: (FakeStore(), object()),
+        lambda _settings: (FakeStore(), object(), FakeConfigCache()),
     )
     monkeypatch.setattr(
         "visionguard_edge.cli._runner",
@@ -126,7 +133,7 @@ def test_pair_command_persists_but_never_prints_credential(
     monkeypatch.setattr("sys.stdin", StringIO("one-time-pairing-code\n"))
     monkeypatch.setattr(
         "visionguard_edge.cli._components",
-        lambda _settings: (FakeStore(), FakeClient()),
+        lambda _settings: (FakeStore(), FakeClient(), FakeConfigCache()),
     )
 
     exit_code = main()

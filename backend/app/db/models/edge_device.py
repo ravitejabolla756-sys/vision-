@@ -31,6 +31,7 @@ class EdgeDevice(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
         CheckConstraint(
             "uptime_seconds IS NULL OR uptime_seconds >= 0", name="uptime_seconds_nonnegative"
         ),
+        CheckConstraint("config_revision >= 0", name="edge_config_revision_nonnegative"),
         Index("ix_edge_devices_organization_id_status", "organization_id", "status"),
         Index("ix_edge_devices_last_heartbeat_at", "last_heartbeat_at"),
         Index(
@@ -76,6 +77,9 @@ class EdgeDevice(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
         SQLUuid, ForeignKey("users.id", ondelete="SET NULL")
     )
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    config_revision: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
 
     organization = relationship("Organization", back_populates="edge_devices")
     paired_by_user = relationship("User", foreign_keys=[paired_by_user_id])

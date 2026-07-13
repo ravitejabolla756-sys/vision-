@@ -41,6 +41,23 @@ class HeartbeatResult(BaseModel):
     status: str
 
 
+class ConfigSyncResult(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    config_revision: int = Field(ge=0)
+    unchanged: bool = False
+    server_time: str
+    cameras: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class HealthReportResult(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    accepted_count: int = Field(ge=0)
+    rejected_count: int = Field(ge=0)
+    results: list[dict[str, Any]] = Field(default_factory=list)
+
+
 @dataclass(slots=True)
 class EdgeApiClient:
     base_url: str
@@ -104,6 +121,38 @@ class EdgeApiClient:
             return HeartbeatResult.model_validate(payload["data"])
         except (KeyError, ValidationError) as exc:
             raise EdgeRequestError("The heartbeat response was invalid.") from exc
+
+    def fetch_config(
+        self,
+        identity: DeviceIdentity,
+        *,
+        since_version: int | None = None,
+    ) -> ConfigSyncResult:
+        path = "/edge/config"
+        if since_version is not None:
+            path = f"{path}?since_version={since_version}"
+        payload = self._request("GET", path, identity=identity)
+        try:
+            return ConfigSyncResult.model_validate(payload["data"])
+        except (KeyError, ValidationError) as exc:
+            raise EdgeRequestError("The configuration response was invalid.") from exc
+
+    def submit_camera_health(
+        self,
+        identity: DeviceIdentity,
+        *,
+        reports: list[dict[str, Any]],
+    ) -> HealthReportResult:
+        payload = self._request(
+            "POST",
+            "/edge/cameras/health",
+            identity=identity,
+            json={"reports": reports},
+        )
+        try:
+            return HealthReportResult.model_validate(payload["data"])
+        except (KeyError, ValidationError) as exc:
+            raise EdgeRequestError("The camera health response was invalid.") from exc
 
     def _request(
         self,

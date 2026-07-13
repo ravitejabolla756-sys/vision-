@@ -8,6 +8,11 @@ from sqlalchemy.orm import Session
 from app.api.dependencies.edge_auth import EdgeAuthContext, get_current_edge_device
 from app.api.request import client_ip
 from app.api.responses import success_response
+from app.api.schemas.camera import (
+    EdgeCameraHealthBatchRequest,
+    EdgeCameraHealthBatchResponse,
+    EdgeConfigResponse,
+)
 from app.api.schemas.common import SuccessEnvelope
 from app.api.schemas.edge import (
     EdgeDeviceResponse,
@@ -18,6 +23,7 @@ from app.api.schemas.edge import (
 )
 from app.core.config import Settings, get_settings
 from app.db.session import get_db_session
+from app.services.cameras import CameraService
 from app.services.edge_devices import EdgeDeviceService
 
 API_V1_PREFIX = get_settings().api_v1_prefix
@@ -29,6 +35,13 @@ def get_edge_service(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> EdgeDeviceService:
     return EdgeDeviceService(session=session, settings=settings)
+
+
+def get_camera_service(
+    session: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> CameraService:
+    return CameraService(session=session, settings=settings)
 
 
 @router.post(
@@ -76,4 +89,27 @@ def edge_heartbeat(
         next_heartbeat_interval_seconds=service.settings.edge_heartbeat_interval_seconds,
         status=service.operational_status(edge_auth.device, now=acknowledged_at),
     )
+    return success_response(response.model_dump(mode="json"))
+
+
+@router.get("/config", response_model=SuccessEnvelope[EdgeConfigResponse])
+def get_edge_config(
+    edge_auth: Annotated[EdgeAuthContext, Depends(get_current_edge_device)],
+    service: Annotated[CameraService, Depends(get_camera_service)],
+    since_version: int | None = None,
+) -> dict[str, Any]:
+    response = service.edge_config(device=edge_auth.device, since_version=since_version)
+    return success_response(response.model_dump(mode="json"))
+
+
+@router.post(
+    "/cameras/health",
+    response_model=SuccessEnvelope[EdgeCameraHealthBatchResponse],
+)
+def post_edge_camera_health(
+    payload: EdgeCameraHealthBatchRequest,
+    edge_auth: Annotated[EdgeAuthContext, Depends(get_current_edge_device)],
+    service: Annotated[CameraService, Depends(get_camera_service)],
+) -> dict[str, Any]:
+    response = service.record_edge_health(device=edge_auth.device, payload=payload)
     return success_response(response.model_dump(mode="json"))

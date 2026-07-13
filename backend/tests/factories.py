@@ -18,6 +18,7 @@ from app.db.enums import (
 from app.db.models import (
     AlertRule,
     Camera,
+    CameraHealthReport,
     EdgeDevice,
     Event,
     Organization,
@@ -102,12 +103,29 @@ def make_camera(organization_id: object, edge_device_id: object, **overrides: ob
         "organization_id": organization_id,
         "edge_device_id": edge_device_id,
         "name": f"camera-{uuid4().hex[:6]}",
-        "connection_type": "rtsp",
-        "encrypted_connection_config": "enc::camera-config",
-        "status": CameraStatus.ONLINE,
+        "location_name": "Main Hallway",
+        "enabled": True,
+        "status": CameraStatus.PENDING,
     }
     values.update(overrides)
     return Camera(**values)
+
+
+def make_camera_health_report(
+    organization_id: object,
+    camera_id: object,
+    edge_device_id: object,
+    **overrides: object,
+) -> CameraHealthReport:
+    values = {
+        "organization_id": organization_id,
+        "camera_id": camera_id,
+        "edge_device_id": edge_device_id,
+        "status": CameraStatus.ONLINE,
+        "received_at": datetime.now(UTC),
+    }
+    values.update(overrides)
+    return CameraHealthReport(**values)
 
 
 def make_zone(organization_id: object, camera_id: object, **overrides: object) -> Zone:

@@ -22,6 +22,7 @@ class EdgeSettings(BaseSettings):
         alias="EDGE_AGENT_CLOUD_API_URL",
     )
     identity_path: Path | None = Field(default=None, alias="EDGE_AGENT_IDENTITY_PATH")
+    config_cache_path: Path | None = Field(default=None, alias="EDGE_AGENT_CONFIG_CACHE_PATH")
     request_timeout_seconds: float = Field(
         default=10.0,
         gt=0,

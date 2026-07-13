@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from fastapi import Request, status
@@ -58,6 +59,26 @@ async def validation_error_handler(_request: Request, exc: Exception) -> JSONRes
         content=build_error_payload(
             code="VALIDATION_ERROR",
             message="Request validation failed.",
-            details={"fields": exc.errors()},
+            details={"fields": sanitize_validation_errors(exc.errors())},
         ),
     )
+
+
+def sanitize_validation_errors(errors: Sequence[Any]) -> list[dict[str, Any]]:
+    safe_errors: list[dict[str, Any]] = []
+    for error in errors:
+        if not isinstance(error, dict):
+            safe_errors.append({"msg": str(error)})
+            continue
+        safe_error: dict[str, Any] = {}
+        for key, value in error.items():
+            if key == "input":
+                continue
+            if key == "ctx":
+                safe_error[key] = {
+                    ctx_key: str(ctx_value) for ctx_key, ctx_value in dict(value).items()
+                }
+            else:
+                safe_error[key] = value
+        safe_errors.append(safe_error)
+    return safe_errors

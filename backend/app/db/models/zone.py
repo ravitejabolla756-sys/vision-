@@ -9,7 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 from app.db.base import Base
 from app.db.enums import ZoneType
 from app.db.mixins import SoftDeleteMixin, TimestampMixin, UUIDPrimaryKeyMixin
-from app.db.types import JSON_VARIANT
+from app.db.types import JSON_VARIANT, enum_values
 from app.db.validators import validate_normalized_polygon
 
 
@@ -24,7 +24,9 @@ class Zone(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
         SQLUuid, ForeignKey("cameras.id", ondelete="CASCADE"), nullable=False
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
-    zone_type: Mapped[ZoneType] = mapped_column(Enum(ZoneType, name="zone_type"), nullable=False)
+    zone_type: Mapped[ZoneType] = mapped_column(
+        Enum(ZoneType, name="zone_type", values_callable=enum_values), nullable=False
+    )
     normalized_polygon: Mapped[list[dict[str, float]]] = mapped_column(JSON_VARIANT, nullable=False)
     intrusion_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     crowd_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

@@ -15,6 +15,10 @@ from visionguard_edge.client import (
     EdgeClientError,
 )
 from visionguard_edge.config import EdgeSettings, get_settings
+from visionguard_edge.config_cache import (
+    ConfigCacheError,
+    ConfigCacheStore,
+)
 from visionguard_edge.identity import (
     AlreadyPairedError,
     DeviceIdentity,
@@ -48,16 +52,19 @@ def build_parser() -> argparse.ArgumentParser:
     heartbeat_parser = subparsers.add_parser("heartbeat", help="Send an authenticated heartbeat")
     heartbeat_parser.add_argument("--once", action="store_true", required=True)
     subparsers.add_parser("run", help="Run the heartbeat loop")
+    subparsers.add_parser("sync-config", help="Fetch safe camera configuration from the cloud")
+    subparsers.add_parser("cameras", help="List safe configured cameras from the local cache")
     return parser
 
 
-def _components(settings: EdgeSettings) -> tuple[IdentityStore, EdgeApiClient]:
+def _components(settings: EdgeSettings) -> tuple[IdentityStore, EdgeApiClient, ConfigCacheStore]:
     return (
         IdentityStore(settings.identity_path),
         EdgeApiClient(
             base_url=settings.cloud_api_url,
             timeout_seconds=settings.request_timeout_seconds,
         ),
+        ConfigCacheStore(settings.config_cache_path),
     )
 
 
@@ -81,7 +88,7 @@ def main() -> int:
 
     settings = get_settings()
     configure_logging(settings.log_level)
-    store, client = _components(settings)
+    store, client, config_cache = _components(settings)
 
     try:
         if args.command == "health":
@@ -92,6 +99,7 @@ def main() -> int:
                     "version": __version__,
                     "paired": store.exists(),
                     "cloud_api_url": settings.cloud_api_url,
+                    "config_cache_path": str(config_cache.path),
                 }
             )
             return 0
@@ -138,6 +146,51 @@ def main() -> int:
             )
             return 0
 
+        if args.command == "sync-config":
+            cached = config_cache.load()
+            since_version = cached.config_revision if cached is not None else None
+            config_result = client.fetch_config(identity, since_version=since_version)
+            if config_result.unchanged and cached is not None:
+                _print_json(
+                    {
+                        "status": "unchanged",
+                        "config_revision": cached.config_revision,
+                        "camera_count": len(cached.cameras),
+                    }
+                )
+                return 0
+            saved = config_cache.save(
+                ConfigCacheStore.from_cloud_payload(config_result.model_dump(mode="json"))
+            )
+            _print_json(
+                {
+                    "status": "updated" if saved else "unchanged",
+                    "config_revision": config_result.config_revision,
+                    "camera_count": len(config_result.cameras),
+                }
+            )
+            return 0
+
+        if args.command == "cameras":
+            cached = config_cache.load()
+            cameras = [] if cached is None else cached.cameras
+            _print_json(
+                {
+                    "config_revision": None if cached is None else cached.config_revision,
+                    "cameras": [
+                        {
+                            "id": camera.id,
+                            "name": camera.name,
+                            "location_name": camera.location_name,
+                            "status": camera.status,
+                            "zone_count": len(camera.zones),
+                        }
+                        for camera in cameras
+                    ],
+                }
+            )
+            return 0
+
         runner = _runner(settings, store, client)
         if args.command == "heartbeat":
             heartbeat_result = runner.heartbeat_once(identity)
@@ -161,7 +214,7 @@ def main() -> int:
     except EdgeAuthenticationError as exc:
         _print_error(str(exc))
         return 3
-    except (EdgeClientError, IdentityError) as exc:
+    except (ConfigCacheError, EdgeClientError, IdentityError) as exc:
         _print_error(str(exc))
         return 2
 
