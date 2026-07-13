@@ -29,6 +29,11 @@ POST   /api/v1/events/{event_id}/feedback
 GET    /api/v1/notifications
 GET    /api/v1/audit-logs
 GET    /api/v1/analytics/summary
+POST   /api/v1/edge/metrics
+GET    /api/v1/metrics/current
+GET    /api/v1/metrics/summary
+GET    /api/v1/metrics/timeseries
+GET    /api/v1/metrics/breakdown
 ```
 
 ## Standard Success Response
@@ -151,4 +156,3 @@ Rules:
 - Clients cannot subscribe to arbitrary `organization_id` values.
 - WebSocket messages should include stable event names and versioned payloads.
 - Sensitive media URLs must not be broadcast unless access has been authorized and URLs are short-lived.
-

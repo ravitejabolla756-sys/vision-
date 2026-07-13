@@ -7,6 +7,7 @@ from app.db.models.edge_pairing_code import EdgePairingCode
 from app.db.models.event import Event
 from app.db.models.event_action import EventAction
 from app.db.models.event_media import EventMedia
+from app.db.models.metric import MetricBucket, MetricDailyRollup, MetricDirtyDay
 from app.db.models.notification import (
     Notification,
     NotificationDelivery,
@@ -33,6 +34,9 @@ __all__ = [
     "Event",
     "EventAction",
     "EventMedia",
+    "MetricBucket",
+    "MetricDailyRollup",
+    "MetricDirtyDay",
     "Notification",
     "NotificationDelivery",
     "NotificationEvaluation",

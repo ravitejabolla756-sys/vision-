@@ -8,6 +8,7 @@ from app.api.routes.edge import router as edge_router
 from app.api.routes.edge_devices import router as edge_devices_router
 from app.api.routes.events import router as events_router
 from app.api.routes.health import router as health_router
+from app.api.routes.metrics import router as metrics_router
 from app.api.routes.notification_deliveries import router as notification_deliveries_router
 from app.api.routes.notifications import router as notifications_router
 from app.api.routes.organizations import router as organizations_router
@@ -24,6 +25,7 @@ api_router.include_router(edge_router)
 api_router.include_router(edge_devices_router)
 api_router.include_router(events_router)
 api_router.include_router(health_router)
+api_router.include_router(metrics_router)
 api_router.include_router(notification_deliveries_router)
 api_router.include_router(notifications_router)
 api_router.include_router(organizations_router)

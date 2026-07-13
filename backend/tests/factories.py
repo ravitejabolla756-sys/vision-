@@ -23,6 +23,7 @@ from app.db.models import (
     CameraHealthReport,
     EdgeDevice,
     Event,
+    MetricBucket,
     Organization,
     RefreshToken,
     StaffInvitation,
@@ -182,3 +183,30 @@ def make_alert_rule(
     if zone_id is not None:
         rule.zones.append(AlertRuleZone(zone_id=zone_id))
     return rule
+
+
+def make_metric_bucket(
+    organization_id: object,
+    edge_device_id: object,
+    camera_id: object,
+    **overrides: object,
+) -> MetricBucket:
+    values = {
+        "organization_id": organization_id,
+        "edge_device_id": edge_device_id,
+        "camera_id": camera_id,
+        "zone_id": None,
+        "metric_type": overrides.pop("metric_type", "occupancy"),
+        "bucket_start": datetime.now(UTC).replace(second=0, microsecond=0),
+        "bucket_seconds": 60,
+        "value": 5,
+        "minimum_value": 4,
+        "maximum_value": 6,
+        "last_value": 5,
+        "sample_count": 12,
+        "edge_idempotency_key": f"metric-{uuid4().hex[:10]}",
+        "payload_hash": "0" * 64,
+        "received_at": datetime.now(UTC),
+    }
+    values.update(overrides)
+    return MetricBucket(**values)

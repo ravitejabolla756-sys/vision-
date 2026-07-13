@@ -114,4 +114,4 @@ Valid signed events are processed idempotently by provider event ID. Delivery lo
 - WhatsApp support is not implemented in Task 6.
 - SMS, mobile push, and native mobile notification channels are not implemented.
 - Rule expression language is intentionally not implemented; one rule maps to one event type.
-- Real AI, RTSP processing, and analytics remain outside this task.
+- Real AI and RTSP processing remain outside this task. Anonymous campus metrics are documented separately and do not create notifications.

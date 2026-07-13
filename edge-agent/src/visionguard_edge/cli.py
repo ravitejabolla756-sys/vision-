@@ -38,6 +38,12 @@ from visionguard_edge.identity import (
     IdentityStore,
 )
 from visionguard_edge.logging import configure_logging
+from visionguard_edge.metrics_outbox import (
+    MetricsOutbox,
+    MetricsOutboxError,
+    QueuedMetric,
+    default_metrics_outbox_path,
+)
 from visionguard_edge.runtime import HeartbeatRunner
 
 
@@ -83,6 +89,26 @@ def build_parser() -> argparse.ArgumentParser:
     simulate_parser.add_argument("--clip-path", help="Local MP4 clip path")
     subparsers.add_parser("event-queue", help="List local queued simulated events")
     subparsers.add_parser("flush-events", help="Retry pending simulated event uploads")
+    metrics_parser = subparsers.add_parser(
+        "simulate-metrics",
+        help="Queue and upload simulated anonymous occupancy, entry, or exit metrics",
+    )
+    metrics_parser.add_argument("--camera-id", help="Configured camera id")
+    metrics_parser.add_argument("--zone-id", help="Configured zone id")
+    metrics_parser.add_argument(
+        "--metric-type",
+        choices=("occupancy", "entries", "exits"),
+        default="occupancy",
+    )
+    metrics_parser.add_argument(
+        "--start", help="UTC bucket start, for example 2026-07-13T10:00:00Z"
+    )
+    metrics_parser.add_argument("--count", type=int, default=1)
+    metrics_parser.add_argument("--seed", type=int, default=1)
+    metrics_parser.add_argument("--bucket-seconds", type=int, default=60)
+    metrics_parser.add_argument("--base-value", type=int, default=5)
+    subparsers.add_parser("metrics-queue", help="List local queued simulated metrics")
+    subparsers.add_parser("flush-metrics", help="Retry pending simulated metrics")
     return parser
 
 
@@ -119,6 +145,7 @@ def main() -> int:
     configure_logging(settings.log_level)
     store, client, config_cache = _components(settings)
     event_outbox_path = settings.outbox_path or default_outbox_path()
+    metrics_outbox_path = settings.metrics_outbox_path or default_metrics_outbox_path()
 
     try:
         if args.command == "health":
@@ -131,6 +158,7 @@ def main() -> int:
                     "cloud_api_url": settings.cloud_api_url,
                     "config_cache_path": str(config_cache.path),
                     "event_outbox_path": str(event_outbox_path),
+                    "metrics_outbox_path": str(metrics_outbox_path),
                 }
             )
             return 0
@@ -267,6 +295,63 @@ def main() -> int:
             _print_json({"queued": event_outbox.count_pending(), **result})
             return 0
 
+        if args.command == "simulate-metrics":
+            metrics_outbox = MetricsOutbox(metrics_outbox_path)
+            cached = _require_config(config_cache)
+            camera_id = _resolve_camera_id(cached, args.camera_id)
+            queued = 0
+            for payload in _simulated_metric_payloads(
+                camera_id=camera_id,
+                zone_id=args.zone_id,
+                metric_type=args.metric_type,
+                start=args.start,
+                count=args.count,
+                seed=args.seed,
+                bucket_seconds=args.bucket_seconds,
+                base_value=args.base_value,
+            ):
+                if metrics_outbox.enqueue(
+                    idempotency_key=str(payload["idempotency_key"]),
+                    payload=payload,
+                ):
+                    queued += 1
+            result = _flush_metrics_outbox(
+                identity=identity,
+                client=client,
+                outbox=metrics_outbox,
+            )
+            _print_json(
+                {
+                    "simulated": True,
+                    "queued_new": queued,
+                    "queued": metrics_outbox.count_pending(),
+                    **result,
+                }
+            )
+            return 0
+
+        if args.command == "metrics-queue":
+            metrics_outbox = MetricsOutbox(metrics_outbox_path)
+            _print_json(
+                {
+                    "pending_count": metrics_outbox.count_pending(),
+                    "metrics": [
+                        _queued_metric_summary(metric) for metric in metrics_outbox.list_all()
+                    ],
+                }
+            )
+            return 0
+
+        if args.command == "flush-metrics":
+            metrics_outbox = MetricsOutbox(metrics_outbox_path)
+            result = _flush_metrics_outbox(
+                identity=identity,
+                client=client,
+                outbox=metrics_outbox,
+            )
+            _print_json({"queued": metrics_outbox.count_pending(), **result})
+            return 0
+
         runner = _runner(settings, store, client)
         if args.command == "heartbeat":
             heartbeat_result = runner.heartbeat_once(identity)
@@ -290,7 +375,13 @@ def main() -> int:
     except EdgeAuthenticationError as exc:
         _print_error(str(exc))
         return 3
-    except (ConfigCacheError, EdgeClientError, EventOutboxError, IdentityError) as exc:
+    except (
+        ConfigCacheError,
+        EdgeClientError,
+        EventOutboxError,
+        IdentityError,
+        MetricsOutboxError,
+    ) as exc:
         _print_error(str(exc))
         return 2
 
@@ -356,6 +447,53 @@ def _simulated_event_payload(
     }
 
 
+def _simulated_metric_payloads(
+    *,
+    camera_id: str,
+    zone_id: str | None,
+    metric_type: str,
+    start: str | None,
+    count: int,
+    seed: int,
+    bucket_seconds: int,
+    base_value: int,
+) -> list[dict[str, Any]]:
+    if count < 1 or count > 500:
+        raise ConfigCacheError("Metric simulation count must be between 1 and 500.")
+    if bucket_seconds <= 0:
+        raise ConfigCacheError("Metric bucket seconds must be positive.")
+    if start is None:
+        now = datetime.now(UTC)
+        aligned = int(now.timestamp()) - (int(now.timestamp()) % bucket_seconds)
+        start_at = datetime.fromtimestamp(aligned, UTC)
+    else:
+        start_at = datetime.fromisoformat(start.replace("Z", "+00:00")).astimezone(UTC)
+    payloads: list[dict[str, Any]] = []
+    for index in range(count):
+        bucket_start = start_at.timestamp() + (index * bucket_seconds)
+        value = max(0, base_value + ((seed + index) % 5))
+        bucket_iso = datetime.fromtimestamp(bucket_start, UTC).isoformat().replace("+00:00", "Z")
+        idempotency_key = (
+            f"sim-metric:{camera_id}:{zone_id or 'none'}:{metric_type}:{int(bucket_start)}"
+        )
+        payload: dict[str, Any] = {
+            "idempotency_key": idempotency_key,
+            "camera_id": camera_id,
+            "zone_id": zone_id,
+            "metric_type": metric_type,
+            "bucket_start": bucket_iso,
+            "bucket_seconds": bucket_seconds,
+            "value": value,
+            "sample_count": 1 if metric_type != "occupancy" else max(1, bucket_seconds // 5),
+        }
+        if metric_type == "occupancy":
+            payload["minimum_value"] = max(0, value - 2)
+            payload["maximum_value"] = value + 2
+            payload["last_value"] = value
+        payloads.append(payload)
+    return payloads
+
+
 def _flush_event_outbox(
     *,
     identity: DeviceIdentity,
@@ -378,6 +516,48 @@ def _flush_event_outbox(
         outbox.mark_sent(queued_event.edge_event_id)
         sent += 1
     return {"sent": sent, "failed": failed}
+
+
+def _flush_metrics_outbox(
+    *,
+    identity: DeviceIdentity,
+    client: EdgeApiClient,
+    outbox: MetricsOutbox,
+) -> dict[str, int]:
+    queued = outbox.pending()
+    if not queued:
+        return {"sent": 0, "failed": 0, "duplicates": 0}
+    try:
+        result = client.submit_metrics(
+            identity,
+            metrics=[metric.payload for metric in queued],
+        )
+    except EdgeTemporaryError as exc:
+        for metric in queued:
+            outbox.mark_failed(metric.idempotency_key, str(exc))
+        return {"sent": 0, "failed": len(queued), "duplicates": 0}
+    except EdgeClientError as exc:
+        for metric in queued:
+            outbox.mark_failed(metric.idempotency_key, str(exc))
+        return {"sent": 0, "failed": len(queued), "duplicates": 0}
+
+    sent = 0
+    failed = 0
+    duplicates = 0
+    by_key = {str(item.get("idempotency_key")): item for item in result.results}
+    for metric in queued:
+        item = by_key.get(metric.idempotency_key)
+        status = None if item is None else item.get("status")
+        if status in {"accepted", "duplicate"}:
+            outbox.mark_sent(metric.idempotency_key)
+            sent += 1
+            if status == "duplicate":
+                duplicates += 1
+        else:
+            code = "metric_rejected" if item is None else str(item.get("code") or "metric_rejected")
+            outbox.mark_failed(metric.idempotency_key, code)
+            failed += 1
+    return {"sent": sent, "failed": failed, "duplicates": duplicates}
 
 
 def _send_queued_event(
@@ -455,4 +635,17 @@ def _queued_event_summary(event: QueuedEvent) -> dict[str, object]:
         "status": event.status,
         "attempts": event.attempts,
         "last_error": event.last_error,
+    }
+
+
+def _queued_metric_summary(metric: QueuedMetric) -> dict[str, object]:
+    return {
+        "idempotency_key": metric.idempotency_key,
+        "metric_type": metric.payload.get("metric_type"),
+        "camera_id": metric.payload.get("camera_id"),
+        "zone_id": metric.payload.get("zone_id"),
+        "bucket_start": metric.payload.get("bucket_start"),
+        "status": metric.status,
+        "attempts": metric.attempts,
+        "last_error": metric.last_error,
     }

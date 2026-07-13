@@ -36,6 +36,7 @@ class Zone(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     organization = relationship("Organization", back_populates="zones")
     camera = relationship("Camera", back_populates="zones")
     events = relationship("Event", back_populates="zone")
+    metric_buckets = relationship("MetricBucket", back_populates="zone")
     alert_rule_links = relationship("AlertRuleZone", back_populates="zone")
 
     @validates("normalized_polygon")

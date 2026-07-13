@@ -24,6 +24,7 @@ This architecture starts as a modular monolith with clear internal boundaries. I
   - Notifications.
   - Audit logs.
   - Analytics.
+  - Anonymous campus metrics.
 - SQLAlchemy for persistence.
 - Alembic for every schema change.
 - Pydantic models for request and response validation.
@@ -139,5 +140,5 @@ This allows future replacement with different model providers or hardware accele
 - Stateless API instances depend on PostgreSQL, Redis, and object storage for shared state.
 - WebSocket fan-out should use Redis pub/sub or streams so multiple API instances can serve the same organization.
 - High-volume event tables should be indexed and may later be partitioned by time and organization.
+- Anonymous metric bucket tables should be queried with bounded time ranges and rolled up daily by organization timezone.
 - Edge processing limits cloud bandwidth by uploading only event evidence.
-

@@ -144,6 +144,22 @@ Published after the recipient marks one notification read or marks all notificat
 
 This message is user-scoped and uses the same safe notification payload as `notification.created`.
 
+### `metric.updated`
+
+Published after a new anonymous metric bucket commits successfully.
+
+Payload:
+
+- camera id
+- optional zone id
+- metric type
+- bucket start and duration
+- anonymous aggregate value fields
+- sample count
+- received timestamp
+
+Duplicate Edge retries do not emit another `metric.updated`. Metric messages never include names, student identifiers, tracking identifiers, bounding boxes, raw frames, RTSP URLs, credentials, or media URLs.
+
 ## Client-To-Server Messages
 
 The WebSocket is server-to-client. The server accepts only harmless protocol messages such as:
@@ -226,6 +242,10 @@ Realtime messages must never include:
 - provider API keys
 - webhook signatures
 - complete email bodies
+- student identifiers
+- tracking identifiers
+- bounding boxes
+- raw metric request bodies
 
 ## Browser Example
 

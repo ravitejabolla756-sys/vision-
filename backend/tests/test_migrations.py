@@ -43,7 +43,9 @@ def test_alembic_upgrade_and_current(tmp_path: Path, monkeypatch: MonkeyPatch) -
     assert "event_actions" in tables
     assert "notification_evaluations" in tables
     assert "notification_deliveries" in tables
-    assert current_revision == "20250713_06"
+    assert "metric_buckets" in tables
+    assert "metric_daily_rollups" in tables
+    assert current_revision == "20250713_07"
 
 
 def test_alembic_downgrade_and_reupgrade_task1(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
@@ -81,12 +83,13 @@ def test_alembic_downgrade_and_reupgrade_task1(tmp_path: Path, monkeypatch: Monk
             column["name"] for column in inspect(connection).get_columns("users")
         }
 
-    assert current_revision == "20250713_06"
+    assert current_revision == "20250713_07"
     assert "staff_invitations" in tables_after_upgrade
     assert "edge_pairing_codes" in tables_after_upgrade
     assert "camera_health_reports" in tables_after_upgrade
     assert "event_actions" in tables_after_upgrade
     assert "notification_evaluations" in tables_after_upgrade
+    assert "metric_buckets" in tables_after_upgrade
     assert "session_version" in user_columns_after_upgrade
     engine.dispose()
 
@@ -121,9 +124,10 @@ def test_alembic_downgrade_and_reupgrade_task2(tmp_path: Path, monkeypatch: Monk
         tables = inspector.get_table_names()
         edge_columns = {column["name"] for column in inspector.get_columns("edge_devices")}
 
-    assert current_revision == "20250713_06"
+    assert current_revision == "20250713_07"
     assert "edge_pairing_codes" in tables
     assert "notification_deliveries" in tables
+    assert "metric_daily_rollups" in tables
     assert {
         "credential_version",
         "platform",
@@ -163,10 +167,11 @@ def test_alembic_downgrade_and_reupgrade_task3(tmp_path: Path, monkeypatch: Monk
         tables = inspector.get_table_names()
         camera_columns = {column["name"] for column in inspector.get_columns("cameras")}
 
-    assert current_revision == "20250713_06"
+    assert current_revision == "20250713_07"
     assert "camera_health_reports" in tables
     assert "event_actions" in tables
     assert "notification_evaluations" in tables
+    assert "metric_buckets" in tables
     assert {
         "enabled",
         "last_health_report_at",
@@ -207,9 +212,10 @@ def test_alembic_downgrade_and_reupgrade_task4(tmp_path: Path, monkeypatch: Monk
         event_columns = {column["name"] for column in inspector.get_columns("events")}
         media_columns = {column["name"] for column in inspector.get_columns("event_media")}
 
-    assert current_revision == "20250713_06"
+    assert current_revision == "20250713_07"
     assert "event_actions" in tables
     assert "notification_deliveries" in tables
+    assert "metric_buckets" in tables
     assert {"edge_device_id", "edge_detected_at", "person_count"} <= event_columns
     assert {
         "organization_id",

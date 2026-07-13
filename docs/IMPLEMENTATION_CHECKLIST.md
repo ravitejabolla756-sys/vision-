@@ -137,7 +137,22 @@ Acceptance criteria:
 - Acknowledgements and feedback are persisted and audited.
 - Idempotency prevents duplicate events and duplicate notification records.
 
-## Phase 8: Edge Agent Foundations
+## Phase 8: Anonymous Campus Metrics
+
+Scope:
+
+- Ingest simulated anonymous occupancy, entry, and exit buckets from Edge devices.
+- Store metrics separately from Events and Health.
+- Add staff aggregate APIs, daily rollups, retention, realtime metric updates, and Edge offline retry.
+
+Acceptance criteria:
+
+- Edge metric retries are idempotent and tenant-isolated.
+- Staff APIs return bounded current, summary, timeseries, and breakdown aggregates.
+- Daily rollups use organization timezone and are safely recomputable.
+- Metric simulation creates no Events, Notifications, media, RTSP, or AI output.
+
+## Phase 9: Edge Agent Foundations
 
 Scope:
 
@@ -153,7 +168,7 @@ Acceptance criteria:
 - Heartbeat includes queue and camera status.
 - Unit and integration tests cover queue, retry, and authentication behavior.
 
-## Phase 9: Real AI Integration
+## Phase 10: Real AI Integration
 
 Scope:
 
@@ -168,7 +183,7 @@ Acceptance criteria:
 - Detector errors degrade gracefully without crashing the Edge Agent.
 - No fight, fall, fire, smoke, weapon, or face-recognition logic is introduced in the MVP.
 
-## Phase 10: Notifications
+## Phase 11: Notifications
 
 Scope:
 
@@ -184,7 +199,7 @@ Acceptance criteria:
 - Failed notification attempts retry safely and expose status.
 - Notification content avoids sensitive unnecessary personal data.
 
-## Phase 11: Basic Analytics And Audit Logs
+## Phase 12: Basic Analytics And Audit Logs
 
 Scope:
 
@@ -198,7 +213,7 @@ Acceptance criteria:
 - Audit logs are immutable through normal application APIs.
 - Tests cover analytics filters and audit creation.
 
-## Phase 12: Retention, Hardening, And Pilot Readiness
+## Phase 13: Retention, Hardening, And Pilot Readiness
 
 Scope:
 
@@ -213,4 +228,3 @@ Acceptance criteria:
 - Security checks confirm secrets are not logged.
 - End-to-end event flow works from Edge Agent to dashboard to acknowledgement.
 - Pilot success criteria in `/docs/MVP_SCOPE.md` are met or documented as gaps.
-

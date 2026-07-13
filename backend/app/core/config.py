@@ -212,6 +212,59 @@ class Settings(BaseSettings):
         le=100,
         alias="NOTIFICATION_WORKER_BATCH_SIZE",
     )
+    metrics_max_batch_size: int = Field(default=500, ge=1, le=500, alias="METRICS_MAX_BATCH_SIZE")
+    metrics_allowed_bucket_seconds_raw: str = Field(
+        default="60,300,900,3600",
+        alias="METRICS_ALLOWED_BUCKET_SECONDS",
+    )
+    metrics_max_future_skew_seconds: int = Field(
+        default=120,
+        ge=0,
+        le=3600,
+        alias="METRICS_MAX_FUTURE_SKEW_SECONDS",
+    )
+    metrics_max_ingestion_age_days: int = Field(
+        default=90,
+        ge=1,
+        le=3650,
+        alias="METRICS_MAX_INGESTION_AGE_DAYS",
+    )
+    metrics_raw_retention_days: int = Field(
+        default=90,
+        ge=1,
+        le=3650,
+        alias="METRICS_RAW_RETENTION_DAYS",
+    )
+    metrics_daily_retention_days: int = Field(
+        default=730,
+        ge=1,
+        le=3650,
+        alias="METRICS_DAILY_RETENTION_DAYS",
+    )
+    metrics_current_stale_seconds: int = Field(
+        default=180,
+        ge=30,
+        le=86400,
+        alias="METRICS_CURRENT_STALE_SECONDS",
+    )
+    metrics_max_query_days: int = Field(
+        default=31,
+        ge=1,
+        le=366,
+        alias="METRICS_MAX_QUERY_DAYS",
+    )
+    metrics_max_timeseries_points: int = Field(
+        default=500,
+        ge=1,
+        le=5000,
+        alias="METRICS_MAX_TIMESERIES_POINTS",
+    )
+    metrics_worker_poll_seconds: int = Field(
+        default=60,
+        ge=1,
+        le=3600,
+        alias="METRICS_WORKER_POLL_SECONDS",
+    )
 
     @property
     def cors_origins(self) -> list[str]:
@@ -225,6 +278,21 @@ class Settings(BaseSettings):
         if self.frontend_app_url and self.frontend_app_url not in origins:
             origins.append(self.frontend_app_url)
         return origins
+
+    @property
+    def metrics_allowed_bucket_seconds(self) -> set[int]:
+        values: set[int] = set()
+        for raw in self.metrics_allowed_bucket_seconds_raw.split(","):
+            raw = raw.strip()
+            if not raw:
+                continue
+            try:
+                value = int(raw)
+            except ValueError:
+                continue
+            if 1 <= value <= 86400:
+                values.add(value)
+        return values or {60}
 
 
 @lru_cache

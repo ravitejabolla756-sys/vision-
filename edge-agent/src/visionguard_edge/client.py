@@ -83,6 +83,15 @@ class MediaCompleteResult(BaseModel):
     upload_status: str
 
 
+class MetricsIngestResult(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    accepted_count: int = Field(ge=0)
+    duplicate_count: int = Field(ge=0)
+    rejected_count: int = Field(ge=0)
+    results: list[dict[str, Any]] = Field(default_factory=list)
+
+
 @dataclass(slots=True)
 class EdgeApiClient:
     base_url: str
@@ -233,6 +242,23 @@ class EdgeApiClient:
             return MediaCompleteResult.model_validate(response["data"])
         except (KeyError, ValidationError) as exc:
             raise EdgeRequestError("The media completion response was invalid.") from exc
+
+    def submit_metrics(
+        self,
+        identity: DeviceIdentity,
+        *,
+        metrics: list[dict[str, Any]],
+    ) -> MetricsIngestResult:
+        response = self._request(
+            "POST",
+            "/edge/metrics",
+            identity=identity,
+            json={"metrics": metrics},
+        )
+        try:
+            return MetricsIngestResult.model_validate(response["data"])
+        except (KeyError, ValidationError) as exc:
+            raise EdgeRequestError("The metrics ingestion response was invalid.") from exc
 
     def upload_media_file(
         self,

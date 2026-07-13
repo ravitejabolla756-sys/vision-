@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies.edge_auth import EdgeAuthContext, get_current_edge_device
 from app.api.dependencies.events import get_event_service
+from app.api.dependencies.metrics import get_metric_service
 from app.api.request import client_ip
 from app.api.responses import success_response
 from app.api.schemas.camera import (
@@ -31,11 +32,13 @@ from app.api.schemas.event import (
     EventMediaUploadCreateRequest,
     EventMediaUploadCreateResponse,
 )
+from app.api.schemas.metrics import EdgeMetricBatchRequest, EdgeMetricBatchResponse
 from app.core.config import Settings, get_settings
 from app.db.session import get_db_session
 from app.services.cameras import CameraService
 from app.services.edge_devices import EdgeDeviceService
 from app.services.events import EventService
+from app.services.metrics import MetricService
 
 API_V1_PREFIX = get_settings().api_v1_prefix
 router = APIRouter(prefix=f"{API_V1_PREFIX}/edge", tags=["edge"])
@@ -133,6 +136,16 @@ def ingest_edge_event(
     service: Annotated[EventService, Depends(get_event_service)],
 ) -> dict[str, Any]:
     response = service.ingest_edge_event(device=edge_auth.device, payload=payload)
+    return success_response(response.model_dump(mode="json"))
+
+
+@router.post("/metrics", response_model=SuccessEnvelope[EdgeMetricBatchResponse])
+def ingest_edge_metrics(
+    payload: EdgeMetricBatchRequest,
+    edge_auth: Annotated[EdgeAuthContext, Depends(get_current_edge_device)],
+    service: Annotated[MetricService, Depends(get_metric_service)],
+) -> dict[str, Any]:
+    response = service.ingest_edge_metrics(device=edge_auth.device, payload=payload)
     return success_response(response.model_dump(mode="json"))
 
 

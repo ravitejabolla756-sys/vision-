@@ -9,7 +9,12 @@ from pydantic import SecretStr
 from pytest import CaptureFixture
 
 from visionguard_edge import __version__
-from visionguard_edge.cli import _content_type, _simulated_event_payload, main
+from visionguard_edge.cli import (
+    _content_type,
+    _simulated_event_payload,
+    _simulated_metric_payloads,
+    main,
+)
 from visionguard_edge.client import PairingResult
 from visionguard_edge.identity import DeviceIdentity
 
@@ -166,6 +171,29 @@ def test_simulated_event_payload_is_safe_and_explicitly_simulated() -> None:
         ],
     }
     assert "credential" not in json.dumps(payload).lower()
+
+
+def test_simulated_metric_payloads_are_deterministic_and_aggregate_only() -> None:
+    payloads = _simulated_metric_payloads(
+        camera_id="camera-1",
+        zone_id="zone-1",
+        metric_type="occupancy",
+        start="2026-07-13T10:00:00Z",
+        count=2,
+        seed=7,
+        bucket_seconds=60,
+        base_value=10,
+    )
+
+    assert [payload["bucket_start"] for payload in payloads] == [
+        "2026-07-13T10:00:00Z",
+        "2026-07-13T10:01:00Z",
+    ]
+    assert payloads[0]["idempotency_key"] == "sim-metric:camera-1:zone-1:occupancy:1783936800"
+    serialized = json.dumps(payloads).lower()
+    assert "event_type" not in serialized
+    assert "rtsp" not in serialized
+    assert "frame" not in serialized
 
 
 def test_media_content_type_validation() -> None:

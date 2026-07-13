@@ -73,3 +73,6 @@ class Camera(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     )
     zones = relationship("Zone", back_populates="camera", cascade="all, delete-orphan")
     events = relationship("Event", back_populates="camera", cascade="all, delete-orphan")
+    metric_buckets = relationship(
+        "MetricBucket", back_populates="camera", cascade="all, delete-orphan"
+    )

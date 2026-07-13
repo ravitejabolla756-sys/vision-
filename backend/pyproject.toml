@@ -19,6 +19,7 @@ dependencies = [
 [project.scripts]
 visionguard-db = "app.cli:main"
 visionguard-notification-worker = "app.notification_worker:main"
+visionguard-metrics-worker = "app.metrics_worker:main"
 
 [dependency-groups]
 dev = [

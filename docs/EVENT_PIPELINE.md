@@ -19,7 +19,7 @@ Excluded in this phase:
 - RTSP streaming.
 - OpenCV, YOLO, tracking, or real detector integration.
 - Frontend event pages.
-- Analytics.
+- Real AI-generated metrics. Anonymous simulated occupancy, entry, and exit metrics are documented separately in `CAMPUS_METRICS.md`.
 
 ## Event Types
 

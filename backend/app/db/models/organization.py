@@ -51,6 +51,12 @@ class Organization(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     notifications = relationship(
         "Notification", back_populates="organization", cascade="all, delete-orphan"
     )
+    metric_buckets = relationship(
+        "MetricBucket", back_populates="organization", cascade="all, delete-orphan"
+    )
+    metric_daily_rollups = relationship(
+        "MetricDailyRollup", back_populates="organization", cascade="all, delete-orphan"
+    )
     audit_logs = relationship(
         "AuditLog", back_populates="organization", cascade="all, delete-orphan"
     )

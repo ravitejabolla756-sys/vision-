@@ -134,3 +134,9 @@ class ProviderWebhookProcessingStatus(StrEnum):
     PROCESSED = "processed"
     IGNORED = "ignored"
     FAILED = "failed"
+
+
+class MetricType(StrEnum):
+    OCCUPANCY = "occupancy"
+    ENTRIES = "entries"
+    EXITS = "exits"

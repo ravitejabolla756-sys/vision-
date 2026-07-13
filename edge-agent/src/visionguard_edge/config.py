@@ -24,6 +24,10 @@ class EdgeSettings(BaseSettings):
     identity_path: Path | None = Field(default=None, alias="EDGE_AGENT_IDENTITY_PATH")
     config_cache_path: Path | None = Field(default=None, alias="EDGE_AGENT_CONFIG_CACHE_PATH")
     outbox_path: Path | None = Field(default=None, alias="EDGE_AGENT_OUTBOX_PATH")
+    metrics_outbox_path: Path | None = Field(
+        default=None,
+        alias="EDGE_AGENT_METRICS_OUTBOX_PATH",
+    )
     request_timeout_seconds: float = Field(
         default=10.0,
         gt=0,

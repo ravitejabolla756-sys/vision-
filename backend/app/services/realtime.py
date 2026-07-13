@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.api.schemas.realtime import RealtimeMessage, RealtimeMessageType
 from app.core.config import Settings
-from app.db.models import Event, EventMedia, Notification, User
+from app.db.models import Event, EventMedia, MetricBucket, Notification, User
 from app.services.auth import AuthService
 
 logger = logging.getLogger(__name__)
@@ -478,6 +478,22 @@ def build_notification_summary(notification: Notification) -> dict[str, Any]:
     }
 
 
+def build_metric_summary(bucket: MetricBucket) -> dict[str, Any]:
+    return {
+        "camera_id": str(bucket.camera_id),
+        "zone_id": str(bucket.zone_id) if bucket.zone_id is not None else None,
+        "metric_type": bucket.metric_type.value,
+        "bucket_start": utc_iso(bucket.bucket_start),
+        "bucket_seconds": bucket.bucket_seconds,
+        "value": bucket.value,
+        "minimum_value": bucket.minimum_value,
+        "maximum_value": bucket.maximum_value,
+        "last_value": bucket.last_value,
+        "sample_count": bucket.sample_count,
+        "received_at": utc_iso(bucket.received_at),
+    }
+
+
 def realtime_message(message_type: str, payload: dict[str, Any]) -> RealtimeMessage:
     return RealtimeMessage(
         type=cast(RealtimeMessageType, message_type),
@@ -567,6 +583,16 @@ def publish_notification_updated(
         organization_id=notification.organization_id,
         user_id=notification.recipient_user_id,
         message=realtime_message("notification.updated", build_notification_summary(notification)),
+    )
+
+
+def publish_metric_updated(publisher: RealtimePublisher | None, bucket: MetricBucket) -> None:
+    if publisher is None:
+        return
+    _publish_safely(
+        publisher,
+        organization_id=bucket.organization_id,
+        message=realtime_message("metric.updated", build_metric_summary(bucket)),
     )
 
 
