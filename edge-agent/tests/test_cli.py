@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import json
 from io import StringIO
+from pathlib import Path
 
 from _pytest.monkeypatch import MonkeyPatch
 from pydantic import SecretStr
 from pytest import CaptureFixture
 
 from visionguard_edge import __version__
-from visionguard_edge.cli import main
+from visionguard_edge.cli import _content_type, _simulated_event_payload, main
 from visionguard_edge.client import PairingResult
 from visionguard_edge.identity import DeviceIdentity
 
@@ -144,3 +145,29 @@ def test_pair_command_persists_but_never_prints_credential(
     assert saved[0].credential.get_secret_value().endswith("private-secret")
     assert "private-secret" not in output
     assert "one-time-pairing-code" not in output
+
+
+def test_simulated_event_payload_is_safe_and_explicitly_simulated() -> None:
+    payload = _simulated_event_payload(
+        camera_id="camera-1",
+        event_type="intrusion",
+        confidence=0.88,
+        zone_id="zone-1",
+        person_count=1,
+    )
+
+    assert payload["edge_event_id"]
+    assert payload["event_type"] == "intrusion"
+    assert payload["metadata"] == {
+        "simulated": True,
+        "source": "edge_simulator",
+        "detection_boxes": [
+            {"x": 0.35, "y": 0.2, "width": 0.2, "height": 0.45, "confidence": 0.88}
+        ],
+    }
+    assert "credential" not in json.dumps(payload).lower()
+
+
+def test_media_content_type_validation() -> None:
+    assert _content_type(media_type="snapshot", path=Path("a.jpg")) == "image/jpeg"
+    assert _content_type(media_type="clip", path=Path("a.mp4")) == "video/mp4"

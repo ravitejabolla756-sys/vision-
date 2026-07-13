@@ -1,12 +1,12 @@
 # VisionGuard AI
 
-VisionGuard AI is a modular-monolith school safety platform with a Next.js web frontend, a FastAPI backend, and a separate Python Edge Agent. The repository currently includes the foundation, staff authentication and organization management, secure Edge device pairing and heartbeat, plus camera registration, normalized zones, Edge configuration sync, and camera-health monitoring. RTSP processing and AI detection remain intentionally out of scope at this stage.
+VisionGuard AI is a modular-monolith school safety platform with a Next.js web frontend, a FastAPI backend, and a separate Python Edge Agent. The repository currently includes the foundation, staff authentication and organization management, secure Edge device pairing and heartbeat, camera registration, normalized zones, Edge configuration sync, camera-health monitoring, and a simulated event/media pipeline. RTSP processing and AI detection remain intentionally out of scope at this stage.
 
 ## Architecture Summary
 
 - `frontend/`: Next.js App Router application with public login/signup, protected dashboard/profile routes, and backend-cookie session integration.
-- `backend/`: FastAPI service with health/readiness, owner registration, staff auth, Edge pairing, camera metadata, normalized zone, Edge config, and camera-health APIs.
-- `edge-agent/`: separate Python package for secure device pairing, local credential storage, authenticated heartbeats, safe configuration sync, and bounded network retry. It contains no RTSP or AI integration yet.
+- `backend/`: FastAPI service with health/readiness, owner registration, staff auth, Edge pairing, camera metadata, normalized zone, Edge config, camera-health, simulated event ingestion, media upload coordination, and incident review APIs.
+- `edge-agent/`: separate Python package for secure device pairing, local credential storage, authenticated heartbeats, safe configuration sync, simulated event submission, and durable offline queue retry. It contains no RTSP or AI integration yet.
 - `infrastructure/`: deployment and infrastructure notes for the current phase.
 - `docker-compose.yml`: local development stack for PostgreSQL, Redis, MinIO, backend, and frontend.
 
@@ -58,6 +58,9 @@ make setup
 - `uv run --directory edge-agent visionguard-edge heartbeat --once`
 - `uv run --directory edge-agent visionguard-edge sync-config`
 - `uv run --directory edge-agent visionguard-edge cameras`
+- `uv run --directory edge-agent visionguard-edge simulate-event --event-type intrusion`
+- `uv run --directory edge-agent visionguard-edge event-queue`
+- `uv run --directory edge-agent visionguard-edge flush-events`
 - `uv run --directory edge-agent visionguard-edge run`
 
 ## Testing Commands
@@ -91,3 +94,4 @@ make setup
 - Authentication uses `BACKEND_AUTH_SECRET_KEY`; change the development value before sharing an environment with anyone else.
 - Edge Agent pairing, credential storage, rotation, revocation, and heartbeat operations are documented in [`docs/EDGE_PAIRING.md`](docs/EDGE_PAIRING.md).
 - Camera registration, normalized zones, Edge configuration sync, and camera-health reporting are documented in [`docs/CAMERA_MANAGEMENT.md`](docs/CAMERA_MANAGEMENT.md).
+- Simulated event ingestion, media upload, incident review, and Edge offline queue behavior are documented in [`docs/EVENT_PIPELINE.md`](docs/EVENT_PIPELINE.md).

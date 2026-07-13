@@ -57,6 +57,9 @@ edge-agent/identity.json
 edge-agent/device-identity.json
 edge-agent/config.json
 edge-agent/.config-cache/
+edge-agent/outbox.sqlite3
+edge-agent/*.sqlite3
+edge-agent/event-media/
 
 # Package managers
 package-lock.json.*

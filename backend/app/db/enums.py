@@ -51,6 +51,7 @@ class EventType(StrEnum):
     PERSON = "person"
     INTRUSION = "intrusion"
     CROWD = "crowd"
+    BOUNDARY_CROSSING = "boundary_crossing"
     CAMERA_OFFLINE = "camera_offline"
     CAMERA_ONLINE = "camera_online"
 
@@ -63,6 +64,7 @@ class EventSeverity(StrEnum):
 
 
 class EventStatus(StrEnum):
+    NEW = "new"
     ACTIVE = "active"
     ACKNOWLEDGED = "acknowledged"
     RESOLVED = "resolved"
@@ -72,7 +74,21 @@ class EventStatus(StrEnum):
 
 class MediaType(StrEnum):
     SNAPSHOT = "snapshot"
+    CLIP = "clip"
     VIDEO_CLIP = "video_clip"
+
+
+class MediaUploadStatus(StrEnum):
+    PENDING = "pending"
+    UPLOADED = "uploaded"
+    FAILED = "failed"
+    EXPIRED = "expired"
+
+
+class EventActionType(StrEnum):
+    ACKNOWLEDGED = "acknowledged"
+    RESOLVED = "resolved"
+    MARKED_FALSE_POSITIVE = "marked_false_positive"
 
 
 class NotificationChannel(StrEnum):

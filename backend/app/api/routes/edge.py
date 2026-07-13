@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.dependencies.edge_auth import EdgeAuthContext, get_current_edge_device
+from app.api.dependencies.events import get_event_service
 from app.api.request import client_ip
 from app.api.responses import success_response
 from app.api.schemas.camera import (
@@ -21,10 +23,19 @@ from app.api.schemas.edge import (
     EdgePairRequest,
     EdgePairResponse,
 )
+from app.api.schemas.event import (
+    EdgeEventIngestRequest,
+    EdgeEventIngestResponse,
+    EventMediaCompleteRequest,
+    EventMediaResponse,
+    EventMediaUploadCreateRequest,
+    EventMediaUploadCreateResponse,
+)
 from app.core.config import Settings, get_settings
 from app.db.session import get_db_session
 from app.services.cameras import CameraService
 from app.services.edge_devices import EdgeDeviceService
+from app.services.events import EventService
 
 API_V1_PREFIX = get_settings().api_v1_prefix
 router = APIRouter(prefix=f"{API_V1_PREFIX}/edge", tags=["edge"])
@@ -113,3 +124,52 @@ def post_edge_camera_health(
 ) -> dict[str, Any]:
     response = service.record_edge_health(device=edge_auth.device, payload=payload)
     return success_response(response.model_dump(mode="json"))
+
+
+@router.post("/events", response_model=SuccessEnvelope[EdgeEventIngestResponse])
+def ingest_edge_event(
+    payload: EdgeEventIngestRequest,
+    edge_auth: Annotated[EdgeAuthContext, Depends(get_current_edge_device)],
+    service: Annotated[EventService, Depends(get_event_service)],
+) -> dict[str, Any]:
+    response = service.ingest_edge_event(device=edge_auth.device, payload=payload)
+    return success_response(response.model_dump(mode="json"))
+
+
+@router.post(
+    "/events/{event_id}/media/uploads",
+    status_code=status.HTTP_201_CREATED,
+    response_model=SuccessEnvelope[EventMediaUploadCreateResponse],
+)
+def create_edge_event_media_upload(
+    event_id: uuid.UUID,
+    payload: EventMediaUploadCreateRequest,
+    edge_auth: Annotated[EdgeAuthContext, Depends(get_current_edge_device)],
+    service: Annotated[EventService, Depends(get_event_service)],
+) -> dict[str, Any]:
+    response = service.create_media_upload(
+        device=edge_auth.device,
+        event_id=event_id,
+        payload=payload,
+    )
+    return success_response(response.model_dump(mode="json"))
+
+
+@router.post(
+    "/events/{event_id}/media/{media_id}/complete",
+    response_model=SuccessEnvelope[EventMediaResponse],
+)
+def complete_edge_event_media_upload(
+    event_id: uuid.UUID,
+    media_id: uuid.UUID,
+    payload: EventMediaCompleteRequest,
+    edge_auth: Annotated[EdgeAuthContext, Depends(get_current_edge_device)],
+    service: Annotated[EventService, Depends(get_event_service)],
+) -> dict[str, Any]:
+    media = service.complete_media_upload(
+        device=edge_auth.device,
+        event_id=event_id,
+        media_id=media_id,
+        payload=payload,
+    )
+    return success_response(service.media_response(media).model_dump(mode="json"))

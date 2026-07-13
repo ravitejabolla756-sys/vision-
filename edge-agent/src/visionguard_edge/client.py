@@ -58,6 +58,31 @@ class HealthReportResult(BaseModel):
     results: list[dict[str, Any]] = Field(default_factory=list)
 
 
+class EventIngestResult(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    ingestion_status: str
+    event: dict[str, Any]
+
+
+class MediaUploadResult(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: str
+    media_type: str
+    content_type: str
+    expected_size_bytes: int
+    upload_url: str
+    upload_expires_at: str
+
+
+class MediaCompleteResult(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: str
+    upload_status: str
+
+
 @dataclass(slots=True)
 class EdgeApiClient:
     base_url: str
@@ -153,6 +178,83 @@ class EdgeApiClient:
             return HealthReportResult.model_validate(payload["data"])
         except (KeyError, ValidationError) as exc:
             raise EdgeRequestError("The camera health response was invalid.") from exc
+
+    def ingest_event(
+        self,
+        identity: DeviceIdentity,
+        *,
+        payload: dict[str, Any],
+    ) -> EventIngestResult:
+        response = self._request("POST", "/edge/events", identity=identity, json=payload)
+        try:
+            return EventIngestResult.model_validate(response["data"])
+        except (KeyError, ValidationError) as exc:
+            raise EdgeRequestError("The event ingestion response was invalid.") from exc
+
+    def create_media_upload(
+        self,
+        identity: DeviceIdentity,
+        *,
+        event_id: str,
+        media_type: str,
+        content_type: str,
+        expected_size_bytes: int,
+    ) -> MediaUploadResult:
+        response = self._request(
+            "POST",
+            f"/edge/events/{event_id}/media/uploads",
+            identity=identity,
+            json={
+                "media_type": media_type,
+                "content_type": content_type,
+                "expected_size_bytes": expected_size_bytes,
+            },
+        )
+        try:
+            return MediaUploadResult.model_validate(response["data"])
+        except (KeyError, ValidationError) as exc:
+            raise EdgeRequestError("The media upload response was invalid.") from exc
+
+    def complete_media_upload(
+        self,
+        identity: DeviceIdentity,
+        *,
+        event_id: str,
+        media_id: str,
+        checksum: str | None = None,
+    ) -> MediaCompleteResult:
+        response = self._request(
+            "POST",
+            f"/edge/events/{event_id}/media/{media_id}/complete",
+            identity=identity,
+            json={"checksum": checksum},
+        )
+        try:
+            return MediaCompleteResult.model_validate(response["data"])
+        except (KeyError, ValidationError) as exc:
+            raise EdgeRequestError("The media completion response was invalid.") from exc
+
+    def upload_media_file(
+        self,
+        *,
+        upload_url: str,
+        file_path: str,
+        content_type: str,
+    ) -> None:
+        try:
+            with open(file_path, "rb") as handle:
+                with httpx.Client(timeout=self.timeout_seconds, transport=self.transport) as client:
+                    response = client.put(
+                        upload_url,
+                        content=handle,
+                        headers={"Content-Type": content_type},
+                    )
+        except (OSError, httpx.TransportError) as exc:
+            raise EdgeTemporaryError("Event media could not be uploaded.") from exc
+        if response.status_code in {408, 429} or response.status_code >= 500:
+            raise EdgeTemporaryError("Event media storage is temporarily unavailable.")
+        if response.is_error:
+            raise EdgeRequestError("Event media storage rejected the upload.")
 
     def _request(
         self,

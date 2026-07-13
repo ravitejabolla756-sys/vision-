@@ -5,6 +5,7 @@ from app.db.models.camera_health_report import CameraHealthReport
 from app.db.models.edge_device import EdgeDevice
 from app.db.models.edge_pairing_code import EdgePairingCode
 from app.db.models.event import Event
+from app.db.models.event_action import EventAction
 from app.db.models.event_media import EventMedia
 from app.db.models.notification import Notification
 from app.db.models.organization import Organization
@@ -22,6 +23,7 @@ __all__ = [
     "EdgeDevice",
     "EdgePairingCode",
     "Event",
+    "EventAction",
     "EventMedia",
     "Notification",
     "Organization",

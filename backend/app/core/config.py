@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     database_url: str = Field(alias="BACKEND_DATABASE_URL")
     redis_url: str = Field(alias="BACKEND_REDIS_URL")
     object_storage_endpoint: str = Field(alias="BACKEND_OBJECT_STORAGE_ENDPOINT")
+    object_storage_public_endpoint: str | None = Field(
+        default=None,
+        alias="BACKEND_OBJECT_STORAGE_PUBLIC_ENDPOINT",
+    )
     object_storage_access_key: str = Field(alias="BACKEND_OBJECT_STORAGE_ACCESS_KEY")
     object_storage_secret_key: str = Field(alias="BACKEND_OBJECT_STORAGE_SECRET_KEY")
     object_storage_bucket: str = Field(alias="BACKEND_OBJECT_STORAGE_BUCKET")
@@ -101,6 +105,40 @@ class Settings(BaseSettings):
         le=500,
         alias="BACKEND_CAMERA_HEALTH_HISTORY_LIMIT",
     )
+    event_snapshot_max_bytes: int = Field(
+        default=5 * 1024 * 1024,
+        ge=1,
+        le=25 * 1024 * 1024,
+        alias="BACKEND_EVENT_SNAPSHOT_MAX_BYTES",
+    )
+    event_clip_max_bytes: int = Field(
+        default=50 * 1024 * 1024,
+        ge=1,
+        le=500 * 1024 * 1024,
+        alias="BACKEND_EVENT_CLIP_MAX_BYTES",
+    )
+    event_max_media_items: int = Field(
+        default=4,
+        ge=1,
+        le=20,
+        alias="BACKEND_EVENT_MAX_MEDIA_ITEMS",
+    )
+    media_upload_url_ttl_seconds: int = Field(
+        default=300,
+        ge=60,
+        le=3600,
+        alias="BACKEND_MEDIA_UPLOAD_URL_TTL_SECONDS",
+    )
+    media_download_url_ttl_seconds: int = Field(
+        default=300,
+        ge=60,
+        le=3600,
+        alias="BACKEND_MEDIA_DOWNLOAD_URL_TTL_SECONDS",
+    )
+    snapshot_retention_days: int = Field(
+        default=60, ge=1, le=3650, alias="BACKEND_SNAPSHOT_RETENTION_DAYS"
+    )
+    clip_retention_days: int = Field(default=30, ge=1, le=3650, alias="BACKEND_CLIP_RETENTION_DAYS")
     frontend_app_url: str = Field(default="http://localhost:3000", alias="NEXT_PUBLIC_APP_URL")
 
     @property

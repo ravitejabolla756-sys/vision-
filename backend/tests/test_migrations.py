@@ -40,7 +40,8 @@ def test_alembic_upgrade_and_current(tmp_path: Path, monkeypatch: MonkeyPatch) -
     assert "edge_pairing_codes" in tables
     assert "camera_health_reports" in tables
     assert "events" in tables
-    assert current_revision == "20250713_04"
+    assert "event_actions" in tables
+    assert current_revision == "20250713_05"
 
 
 def test_alembic_downgrade_and_reupgrade_task1(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
@@ -78,10 +79,11 @@ def test_alembic_downgrade_and_reupgrade_task1(tmp_path: Path, monkeypatch: Monk
             column["name"] for column in inspect(connection).get_columns("users")
         }
 
-    assert current_revision == "20250713_04"
+    assert current_revision == "20250713_05"
     assert "staff_invitations" in tables_after_upgrade
     assert "edge_pairing_codes" in tables_after_upgrade
     assert "camera_health_reports" in tables_after_upgrade
+    assert "event_actions" in tables_after_upgrade
     assert "session_version" in user_columns_after_upgrade
     engine.dispose()
 
@@ -116,7 +118,7 @@ def test_alembic_downgrade_and_reupgrade_task2(tmp_path: Path, monkeypatch: Monk
         tables = inspector.get_table_names()
         edge_columns = {column["name"] for column in inspector.get_columns("edge_devices")}
 
-    assert current_revision == "20250713_04"
+    assert current_revision == "20250713_05"
     assert "edge_pairing_codes" in tables
     assert {
         "credential_version",
@@ -157,14 +159,59 @@ def test_alembic_downgrade_and_reupgrade_task3(tmp_path: Path, monkeypatch: Monk
         tables = inspector.get_table_names()
         camera_columns = {column["name"] for column in inspector.get_columns("cameras")}
 
-    assert current_revision == "20250713_04"
+    assert current_revision == "20250713_05"
     assert "camera_health_reports" in tables
+    assert "event_actions" in tables
     assert {
         "enabled",
         "last_health_report_at",
         "latest_latency_ms",
         "deactivated_at",
     } <= camera_columns
+    engine.dispose()
+
+
+def test_alembic_downgrade_and_reupgrade_task4(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    database_url = f"sqlite+pysqlite:///{tmp_path / 'task4-cycle.db'}"
+    monkeypatch.setenv("BACKEND_DATABASE_URL", database_url)
+    reset_settings_cache()
+    reset_engine_cache()
+    config = make_alembic_config(database_url)
+
+    command.upgrade(config, "head")
+    command.downgrade(config, "20250713_04")
+
+    engine = create_engine(database_url)
+    with engine.connect() as connection:
+        inspector = inspect(connection)
+        tables = inspector.get_table_names()
+        event_columns = {column["name"] for column in inspector.get_columns("events")}
+    assert "event_actions" not in tables
+    assert "edge_device_id" not in event_columns
+    assert "person_count" not in event_columns
+    engine.dispose()
+
+    command.upgrade(config, "head")
+    engine = create_engine(database_url)
+    with engine.connect() as connection:
+        inspector = inspect(connection)
+        current_revision = connection.execute(
+            text("SELECT version_num FROM alembic_version")
+        ).scalar_one()
+        tables = inspector.get_table_names()
+        event_columns = {column["name"] for column in inspector.get_columns("events")}
+        media_columns = {column["name"] for column in inspector.get_columns("event_media")}
+
+    assert current_revision == "20250713_05"
+    assert "event_actions" in tables
+    assert {"edge_device_id", "edge_detected_at", "person_count"} <= event_columns
+    assert {
+        "organization_id",
+        "content_type",
+        "expected_size_bytes",
+        "upload_status",
+        "retention_expires_at",
+    } <= media_columns
     engine.dispose()
 
 
