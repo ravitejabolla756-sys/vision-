@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import Any, cast
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -190,7 +191,8 @@ def test_event_media_upload_completion_and_access_are_authorization_checked(
     client: TestClient, app_schema: None
 ) -> None:
     storage = FakeObjectStorage()
-    client.app.dependency_overrides[get_object_storage] = lambda: storage
+    app = cast(Any, client.app)
+    app.dependency_overrides[get_object_storage] = lambda: storage
     try:
         register_owner(client, email="owner@events-media.example.com")
         _device_id, credential, camera_id = _pair_camera(client)
@@ -220,4 +222,4 @@ def test_event_media_upload_completion_and_access_are_authorization_checked(
         assert access.status_code == 200
         assert access.json()["data"]["access_url"].startswith("https://storage.local/read/")
     finally:
-        client.app.dependency_overrides.pop(get_object_storage, None)
+        app.dependency_overrides.pop(get_object_storage, None)

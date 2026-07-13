@@ -140,10 +140,54 @@ class Settings(BaseSettings):
     )
     clip_retention_days: int = Field(default=30, ge=1, le=3650, alias="BACKEND_CLIP_RETENTION_DAYS")
     frontend_app_url: str = Field(default="http://localhost:3000", alias="NEXT_PUBLIC_APP_URL")
+    realtime_enabled: bool = Field(default=True, alias="BACKEND_REALTIME_ENABLED")
+    realtime_redis_channel_namespace: str = Field(
+        default="visionguard:events",
+        min_length=1,
+        max_length=100,
+        alias="BACKEND_REALTIME_REDIS_CHANNEL_NAMESPACE",
+    )
+    realtime_heartbeat_interval_seconds: int = Field(
+        default=15,
+        ge=5,
+        le=300,
+        alias="BACKEND_REALTIME_HEARTBEAT_INTERVAL_SECONDS",
+    )
+    realtime_auth_revalidation_interval_seconds: int = Field(
+        default=30,
+        ge=1,
+        le=300,
+        alias="BACKEND_REALTIME_AUTH_REVALIDATION_INTERVAL_SECONDS",
+    )
+    realtime_max_connections_per_user: int = Field(
+        default=5,
+        ge=1,
+        le=20,
+        alias="BACKEND_REALTIME_MAX_CONNECTIONS_PER_USER",
+    )
+    realtime_connection_queue_size: int = Field(
+        default=20,
+        ge=1,
+        le=200,
+        alias="BACKEND_REALTIME_CONNECTION_QUEUE_SIZE",
+    )
+    websocket_origins_raw: str | None = Field(
+        default=None,
+        alias="BACKEND_WEBSOCKET_ORIGINS",
+    )
 
     @property
     def cors_origins(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins_raw.split(",") if origin.strip()]
+
+    @property
+    def websocket_origins(self) -> list[str]:
+        raw = self.websocket_origins_raw if self.websocket_origins_raw is not None else ""
+        explicit = [origin.strip() for origin in raw.split(",") if origin.strip()]
+        origins = explicit or self.cors_origins
+        if self.frontend_app_url and self.frontend_app_url not in origins:
+            origins.append(self.frontend_app_url)
+        return origins
 
 
 @lru_cache

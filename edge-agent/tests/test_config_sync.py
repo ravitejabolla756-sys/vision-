@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
 
 import httpx
@@ -20,7 +21,7 @@ def _identity() -> DeviceIdentity:
     )
 
 
-def _transport(payload: dict[str, object], status_code: int = 200) -> httpx.MockTransport:
+def _transport(payload: Mapping[str, object], status_code: int = 200) -> httpx.MockTransport:
     def handler(request: httpx.Request) -> httpx.Response:
         assert (
             request.headers.get("authorization")
@@ -62,13 +63,7 @@ def test_fetch_config_and_atomic_cache_without_credential_duplication(tmp_path: 
     client = EdgeApiClient(base_url="http://test/api/v1", transport=_transport(payload))
     result = client.fetch_config(_identity())
     store = ConfigCacheStore(tmp_path / "config.json")
-    saved = store.save(
-        EdgeConfigCache(
-            config_revision=result.config_revision,
-            server_time=result.server_time,
-            cameras=result.cameras,
-        )
-    )
+    saved = store.save(ConfigCacheStore.from_cloud_payload(result.model_dump(mode="json")))
 
     assert saved is True
     cached = store.load()

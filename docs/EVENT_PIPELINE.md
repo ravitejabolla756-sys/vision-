@@ -18,10 +18,9 @@ Excluded in this phase:
 
 - RTSP streaming.
 - OpenCV, YOLO, tracking, or real detector integration.
-- Real-time dashboard WebSockets.
+- Frontend event pages.
 - Alert rules and notification delivery.
 - Analytics.
-- Frontend event pages.
 
 ## Event Types
 

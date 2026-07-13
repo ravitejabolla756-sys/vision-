@@ -41,6 +41,12 @@ from app.db.enums import (
 )
 from app.db.models import Camera, EdgeDevice, Event, EventAction, EventMedia, Zone
 from app.services.audit import AuditService
+from app.services.realtime import (
+    RealtimePublisher,
+    publish_event_created,
+    publish_event_updated,
+    publish_media_updated,
+)
 from app.services.storage import ObjectNotFoundError, ObjectStorage
 
 
@@ -56,10 +62,18 @@ class Page[T]:
 
 
 class EventService:
-    def __init__(self, *, session: Session, settings: Settings, storage: ObjectStorage) -> None:
+    def __init__(
+        self,
+        *,
+        session: Session,
+        settings: Settings,
+        storage: ObjectStorage,
+        realtime_publisher: RealtimePublisher | None = None,
+    ) -> None:
         self.session = session
         self.settings = settings
         self.storage = storage
+        self.realtime_publisher = realtime_publisher
 
     def ingest_edge_event(
         self, *, device: EdgeDevice, payload: EdgeEventIngestRequest
@@ -106,6 +120,7 @@ class EventService:
                 event=self.event_response(duplicate),
                 ingestion_status="duplicate",
             )
+        publish_event_created(self.realtime_publisher, event)
         return EdgeEventIngestResponse(event=self.event_response(event), ingestion_status="created")
 
     def list_events(
@@ -326,6 +341,11 @@ class EventService:
         media.uploaded_at = utc_now()
         media.upload_status = MediaUploadStatus.UPLOADED
         self.session.commit()
+        publish_media_updated(
+            self.realtime_publisher,
+            organization_id=device.organization_id,
+            media=media,
+        )
         return media
 
     def media_access(
@@ -486,6 +506,7 @@ class EventService:
                 message="Event status transition is invalid.",
             )
         now = utc_now()
+        previous_status = event.status.value
         event.status = target_status
         if target_status == EventStatus.ACKNOWLEDGED:
             event.acknowledged_by_user_id = user_id
@@ -522,6 +543,14 @@ class EventService:
             metadata={"reason_code": payload.reason_code} if payload.reason_code else None,
         )
         self.session.commit()
+        publish_event_updated(
+            self.realtime_publisher,
+            event=event,
+            previous_status=previous_status,
+            action=action.value,
+            actor_user_id=user_id,
+            action_timestamp=now,
+        )
         return event
 
     def _existing_edge_event(self, edge_device_id: uuid.UUID, edge_event_id: str) -> Event | None:

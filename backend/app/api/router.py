@@ -8,6 +8,7 @@ from app.api.routes.edge_devices import router as edge_devices_router
 from app.api.routes.events import router as events_router
 from app.api.routes.health import router as health_router
 from app.api.routes.organizations import router as organizations_router
+from app.api.routes.realtime import router as realtime_router
 from app.api.routes.staff import router as staff_router
 
 api_router = APIRouter()
@@ -19,4 +20,5 @@ api_router.include_router(edge_devices_router)
 api_router.include_router(events_router)
 api_router.include_router(health_router)
 api_router.include_router(organizations_router)
+api_router.include_router(realtime_router)
 api_router.include_router(staff_router)

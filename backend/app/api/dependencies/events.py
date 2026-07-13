@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db_session
+from app.main_state import get_realtime_broker
 from app.services.events import EventService
 from app.services.storage import ObjectStorage, S3ObjectStorage
 
@@ -22,4 +23,9 @@ def get_event_service(
     settings: Annotated[Settings, Depends(get_settings)],
     storage: Annotated[ObjectStorage, Depends(get_object_storage)],
 ) -> EventService:
-    return EventService(session=session, settings=settings, storage=storage)
+    return EventService(
+        session=session,
+        settings=settings,
+        storage=storage,
+        realtime_publisher=get_realtime_broker(),
+    )

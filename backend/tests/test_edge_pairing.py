@@ -72,7 +72,9 @@ def test_admin_creates_single_use_pairing_code_and_pairing_is_audited(
         assert code.organization_id == organization_id
         assert code.created_by_user_id == owner_id
         assert code.code_hash not in raw_code
-        assert device is not None and device.credential_hash not in credential
+        assert device is not None
+        assert device.credential_hash is not None
+        assert device.credential_hash not in credential
         assert device.paired_by_user_id == owner_id
         actions = set(
             session.scalars(
