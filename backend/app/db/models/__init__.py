@@ -1,4 +1,4 @@
-from app.db.models.alert_rule import AlertRule, AlertRuleRecipient
+from app.db.models.alert_rule import AlertRule, AlertRuleCamera, AlertRuleRecipient, AlertRuleZone
 from app.db.models.audit_log import AuditLog
 from app.db.models.camera import Camera
 from app.db.models.camera_health_report import CameraHealthReport
@@ -7,7 +7,13 @@ from app.db.models.edge_pairing_code import EdgePairingCode
 from app.db.models.event import Event
 from app.db.models.event_action import EventAction
 from app.db.models.event_media import EventMedia
-from app.db.models.notification import Notification
+from app.db.models.notification import (
+    Notification,
+    NotificationDelivery,
+    NotificationEvaluation,
+    NotificationSuppression,
+    ProviderWebhookEvent,
+)
 from app.db.models.organization import Organization
 from app.db.models.refresh_token import RefreshToken
 from app.db.models.staff_invitation import StaffInvitation
@@ -16,7 +22,9 @@ from app.db.models.zone import Zone
 
 __all__ = [
     "AlertRule",
+    "AlertRuleCamera",
     "AlertRuleRecipient",
+    "AlertRuleZone",
     "AuditLog",
     "Camera",
     "CameraHealthReport",
@@ -26,7 +34,11 @@ __all__ = [
     "EventAction",
     "EventMedia",
     "Notification",
+    "NotificationDelivery",
+    "NotificationEvaluation",
+    "NotificationSuppression",
     "Organization",
+    "ProviderWebhookEvent",
     "RefreshToken",
     "StaffInvitation",
     "User",

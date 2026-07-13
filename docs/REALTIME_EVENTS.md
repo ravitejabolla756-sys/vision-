@@ -119,6 +119,31 @@ Payload:
 
 No object keys, bucket names, signed URLs, raw media, or base64 media are included.
 
+### `notification.created`
+
+Published after the notification worker creates a personal in-app notification.
+
+This message is user-scoped. Only WebSocket connections for the intended `recipient_user_id` receive it.
+
+Payload:
+
+- notification id
+- event id
+- alert rule id
+- safe title and body
+- event type
+- severity
+- created timestamp
+- read state
+
+No recipient email address, provider metadata, media URL, or recipient list is included.
+
+### `notification.updated`
+
+Published after the recipient marks one notification read or marks all notifications read.
+
+This message is user-scoped and uses the same safe notification payload as `notification.created`.
+
 ## Client-To-Server Messages
 
 The WebSocket is server-to-client. The server accepts only harmless protocol messages such as:
@@ -138,6 +163,8 @@ Each backend process creates one Redis pattern subscriber for organization-scope
 ```
 
 REST event handlers publish versioned JSON messages after database commits. The local process-level subscriber validates each message schema and fans it out to in-process WebSocket connections for that organization only.
+
+Notification messages reuse the same Redis channel namespace but include a user scope envelope. The backend fans those messages out only to connections for the intended user inside the authenticated organization.
 
 There is no in-memory production fallback that pretends to support multiple backend instances.
 
@@ -195,6 +222,10 @@ Realtime messages must never include:
 - raw media
 - base64 media
 - facial or identity metadata
+- recipient email addresses
+- provider API keys
+- webhook signatures
+- complete email bodies
 
 ## Browser Example
 

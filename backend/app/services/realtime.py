@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import uuid
 from collections import defaultdict
@@ -18,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.api.schemas.realtime import RealtimeMessage, RealtimeMessageType
 from app.core.config import Settings
-from app.db.models import Event, EventMedia, User
+from app.db.models import Event, EventMedia, Notification, User
 from app.services.auth import AuthService
 
 logger = logging.getLogger(__name__)
@@ -43,8 +44,33 @@ class RealtimePublishError(RuntimeError):
     pass
 
 
+@dataclass(slots=True)
+class ParsedRealtimePayload:
+    message: RealtimeMessage
+    user_id: uuid.UUID | None = None
+
+
+def json_dumps(value: dict[str, Any]) -> str:
+    return json.dumps(value, separators=(",", ":"), sort_keys=True)
+
+
+def parse_realtime_payload(raw: str) -> ParsedRealtimePayload:
+    loaded = json.loads(raw)
+    if isinstance(loaded, dict) and loaded.get("scope") == "user":
+        user_id = uuid.UUID(str(loaded["user_id"]))
+        return ParsedRealtimePayload(
+            user_id=user_id,
+            message=RealtimeMessage.model_validate(loaded["message"]),
+        )
+    return ParsedRealtimePayload(message=RealtimeMessage.model_validate(loaded))
+
+
 class RealtimePublisher(Protocol):
     def publish(self, *, organization_id: uuid.UUID, message: RealtimeMessage) -> None: ...
+
+    def publish_user(
+        self, *, organization_id: uuid.UUID, user_id: uuid.UUID, message: RealtimeMessage
+    ) -> None: ...
 
 
 class RealtimeBroker(RealtimePublisher, Protocol):
@@ -111,6 +137,24 @@ class RealtimeConnectionManager:
                 for user_connections in self._connections.get(organization_id, {}).values()
                 for connection in user_connections
             ]
+        for connection in connections:
+            try:
+                connection.queue.put_nowait(message)
+            except asyncio.QueueFull:
+                disconnected.append(connection)
+        for connection in disconnected:
+            await self.close_slow_connection(connection)
+
+    async def send_user_local(
+        self,
+        *,
+        organization_id: uuid.UUID,
+        user_id: uuid.UUID,
+        message: RealtimeMessage,
+    ) -> None:
+        disconnected: list[RealtimeConnection] = []
+        async with self._lock:
+            connections = list(self._connections.get(organization_id, {}).get(user_id, set()))
         for connection in connections:
             try:
                 connection.queue.put_nowait(message)
@@ -204,6 +248,24 @@ class RedisRealtimeBroker:
             logger.exception("realtime_publish_failed")
             raise RealtimePublishError("Realtime publication failed.") from exc
 
+    def publish_user(
+        self, *, organization_id: uuid.UUID, user_id: uuid.UUID, message: RealtimeMessage
+    ) -> None:
+        if not self.settings.realtime_enabled:
+            return
+        if self._publisher is None:
+            raise RealtimePublishError("Realtime publisher is not available.")
+        envelope = {
+            "scope": "user",
+            "user_id": str(user_id),
+            "message": message.model_dump(mode="json"),
+        }
+        try:
+            self._publisher.publish(self._channel(organization_id), json_dumps(envelope))
+        except RedisError as exc:
+            logger.exception("realtime_publish_failed")
+            raise RealtimePublishError("Realtime publication failed.") from exc
+
     async def _listen(self) -> None:
         if self._subscriber is None:
             return
@@ -219,14 +281,21 @@ class RedisRealtimeBroker:
                 if organization_id is None:
                     continue
                 try:
-                    message = RealtimeMessage.model_validate_json(str(raw["data"]))
+                    parsed = parse_realtime_payload(str(raw["data"]))
                 except (KeyError, ValidationError, ValueError):
                     logger.warning("realtime_message_validation_failed")
                     continue
-                await self.manager.broadcast_local(
-                    organization_id=organization_id,
-                    message=message,
-                )
+                if parsed.user_id is None:
+                    await self.manager.broadcast_local(
+                        organization_id=organization_id,
+                        message=parsed.message,
+                    )
+                else:
+                    await self.manager.send_user_local(
+                        organization_id=organization_id,
+                        user_id=parsed.user_id,
+                        message=parsed.message,
+                    )
         except asyncio.CancelledError:
             raise
         except RedisError:
@@ -250,10 +319,56 @@ class RedisRealtimeBroker:
 
 
 @dataclass(slots=True)
+class RedisRealtimePublisher:
+    settings: Settings
+    _publisher: Redis | None = None
+
+    def _client(self) -> Redis:
+        if self._publisher is None:
+            self._publisher = Redis.from_url(
+                self.settings.redis_url, encoding="utf-8", decode_responses=True
+            )
+        return self._publisher
+
+    def publish(self, *, organization_id: uuid.UUID, message: RealtimeMessage) -> None:
+        if not self.settings.realtime_enabled:
+            return
+        try:
+            self._client().publish(self._channel(organization_id), message.model_dump_json())
+        except RedisError as exc:
+            logger.exception("realtime_publish_failed")
+            raise RealtimePublishError("Realtime publication failed.") from exc
+
+    def publish_user(
+        self, *, organization_id: uuid.UUID, user_id: uuid.UUID, message: RealtimeMessage
+    ) -> None:
+        if not self.settings.realtime_enabled:
+            return
+        envelope = {
+            "scope": "user",
+            "user_id": str(user_id),
+            "message": message.model_dump(mode="json"),
+        }
+        try:
+            self._client().publish(self._channel(organization_id), json_dumps(envelope))
+        except RedisError as exc:
+            logger.exception("realtime_publish_failed")
+            raise RealtimePublishError("Realtime publication failed.") from exc
+
+    def close(self) -> None:
+        if self._publisher is not None:
+            self._publisher.close()
+
+    def _channel(self, organization_id: uuid.UUID) -> str:
+        return f"{self.settings.realtime_redis_channel_namespace}:{organization_id}"
+
+
+@dataclass(slots=True)
 class InProcessRealtimeBroker:
     manager: RealtimeConnectionManager
     available: bool = True
     published: list[tuple[uuid.UUID, RealtimeMessage]] = field(default_factory=list)
+    published_user: list[tuple[uuid.UUID, uuid.UUID, RealtimeMessage]] = field(default_factory=list)
 
     async def start(self) -> None:
         self.available = True
@@ -278,6 +393,32 @@ class InProcessRealtimeBroker:
             return
         loop.create_task(
             self.manager.broadcast_local(organization_id=organization_id, message=message)
+        )
+
+    def publish_user(
+        self, *, organization_id: uuid.UUID, user_id: uuid.UUID, message: RealtimeMessage
+    ) -> None:
+        if not self.available:
+            raise RealtimePublishError("Realtime broker is not available.")
+        self.published.append((organization_id, message))
+        self.published_user.append((organization_id, user_id, message))
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            asyncio.run(
+                self.manager.send_user_local(
+                    organization_id=organization_id,
+                    user_id=user_id,
+                    message=message,
+                )
+            )
+            return
+        loop.create_task(
+            self.manager.send_user_local(
+                organization_id=organization_id,
+                user_id=user_id,
+                message=message,
+            )
         )
 
 
@@ -318,6 +459,22 @@ def build_media_summary(media: EventMedia) -> dict[str, Any]:
         "expected_size_bytes": media.expected_size_bytes,
         "actual_size_bytes": media.actual_size_bytes,
         "uploaded_at": utc_iso(media.uploaded_at),
+    }
+
+
+def build_notification_summary(notification: Notification) -> dict[str, Any]:
+    event = notification.event
+    return {
+        "id": str(notification.id),
+        "event_id": str(notification.event_id),
+        "alert_rule_id": str(notification.alert_rule_id),
+        "title": notification.title,
+        "body": notification.body,
+        "event_type": event.event_type.value,
+        "severity": notification.severity.value,
+        "created_at": utc_iso(notification.created_at),
+        "read": notification.read_at is not None,
+        "read_at": utc_iso(notification.read_at),
     }
 
 
@@ -383,6 +540,36 @@ def publish_media_updated(
     )
 
 
+def publish_notification_created(
+    publisher: RealtimePublisher | None,
+    *,
+    notification: Notification,
+) -> None:
+    if publisher is None:
+        return
+    _publish_user_safely(
+        publisher,
+        organization_id=notification.organization_id,
+        user_id=notification.recipient_user_id,
+        message=realtime_message("notification.created", build_notification_summary(notification)),
+    )
+
+
+def publish_notification_updated(
+    publisher: RealtimePublisher | None,
+    *,
+    notification: Notification,
+) -> None:
+    if publisher is None:
+        return
+    _publish_user_safely(
+        publisher,
+        organization_id=notification.organization_id,
+        user_id=notification.recipient_user_id,
+        message=realtime_message("notification.updated", build_notification_summary(notification)),
+    )
+
+
 def _publish_safely(
     publisher: RealtimePublisher,
     *,
@@ -391,6 +578,19 @@ def _publish_safely(
 ) -> None:
     try:
         publisher.publish(organization_id=organization_id, message=message)
+    except RealtimePublishError:
+        logger.exception("realtime_publish_failed")
+
+
+def _publish_user_safely(
+    publisher: RealtimePublisher,
+    *,
+    organization_id: uuid.UUID,
+    user_id: uuid.UUID,
+    message: RealtimeMessage,
+) -> None:
+    try:
+        publisher.publish_user(organization_id=organization_id, user_id=user_id, message=message)
     except RealtimePublishError:
         logger.exception("realtime_publish_failed")
 

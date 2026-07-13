@@ -175,6 +175,43 @@ class Settings(BaseSettings):
         default=None,
         alias="BACKEND_WEBSOCKET_ORIGINS",
     )
+    notifications_enabled: bool = Field(default=True, alias="NOTIFICATIONS_ENABLED")
+    email_provider: Literal["console", "resend"] = Field(default="console", alias="EMAIL_PROVIDER")
+    public_app_url: str = Field(default="http://localhost:3000", alias="PUBLIC_APP_URL")
+    email_from_address: str | None = Field(default=None, alias="EMAIL_FROM_ADDRESS")
+    email_from_name: str = Field(default="VisionGuard AI", alias="EMAIL_FROM_NAME")
+    resend_api_key: str | None = Field(default=None, alias="RESEND_API_KEY")
+    resend_webhook_secret: str | None = Field(default=None, alias="RESEND_WEBHOOK_SECRET")
+    notification_worker_poll_seconds: int = Field(
+        default=2,
+        ge=1,
+        le=60,
+        alias="NOTIFICATION_WORKER_POLL_SECONDS",
+    )
+    notification_max_attempts: int = Field(
+        default=5,
+        ge=1,
+        le=20,
+        alias="NOTIFICATION_MAX_ATTEMPTS",
+    )
+    notification_retry_base_seconds: int = Field(
+        default=30,
+        ge=1,
+        le=3600,
+        alias="NOTIFICATION_RETRY_BASE_SECONDS",
+    )
+    notification_worker_lease_seconds: int = Field(
+        default=120,
+        ge=10,
+        le=3600,
+        alias="NOTIFICATION_WORKER_LEASE_SECONDS",
+    )
+    notification_worker_batch_size: int = Field(
+        default=10,
+        ge=1,
+        le=100,
+        alias="NOTIFICATION_WORKER_BATCH_SIZE",
+    )
 
     @property
     def cors_origins(self) -> list[str]:

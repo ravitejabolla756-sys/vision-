@@ -38,8 +38,17 @@ from app.db.enums import (
     EventType,
     MediaType,
     MediaUploadStatus,
+    NotificationEvaluationStatus,
 )
-from app.db.models import Camera, EdgeDevice, Event, EventAction, EventMedia, Zone
+from app.db.models import (
+    Camera,
+    EdgeDevice,
+    Event,
+    EventAction,
+    EventMedia,
+    NotificationEvaluation,
+    Zone,
+)
 from app.services.audit import AuditService
 from app.services.realtime import (
     RealtimePublisher,
@@ -108,8 +117,17 @@ class EventService:
             person_count=payload.person_count,
             event_metadata=payload.metadata.model_dump(mode="json"),
         )
-        self.session.add(event)
         try:
+            self.session.add(event)
+            self.session.flush()
+            self.session.add(
+                NotificationEvaluation(
+                    organization_id=device.organization_id,
+                    event_id=event.id,
+                    status=NotificationEvaluationStatus.PENDING,
+                    next_attempt_at=now,
+                )
+            )
             self.session.commit()
         except IntegrityError:
             self.session.rollback()

@@ -53,6 +53,10 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     refresh_tokens = relationship(
         "RefreshToken", back_populates="user", cascade="all, delete-orphan"
     )
-    created_alert_rules = relationship("AlertRule", back_populates="created_by_user")
+    created_alert_rules = relationship(
+        "AlertRule",
+        foreign_keys="AlertRule.created_by_user_id",
+        back_populates="created_by_user",
+    )
     alert_rule_recipients = relationship("AlertRuleRecipient", back_populates="user")
     sent_staff_invitations = relationship("StaffInvitation", back_populates="invited_by_user")

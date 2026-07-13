@@ -97,10 +97,40 @@ class NotificationChannel(StrEnum):
     WHATSAPP = "whatsapp"
 
 
+class NotificationReadStatus(StrEnum):
+    UNREAD = "unread"
+    READ = "read"
+
+
 class NotificationStatus(StrEnum):
+    UNREAD = "unread"
+    READ = "read"
     QUEUED = "queued"
     PROCESSING = "processing"
     SENT = "sent"
     DELIVERED = "delivered"
     FAILED = "failed"
     CANCELLED = "cancelled"
+
+
+class NotificationEvaluationStatus(StrEnum):
+    PENDING = "pending"
+    PROCESSING = "processing"
+    COMPLETED = "completed"
+    RETRY = "retry"
+    FAILED = "failed"
+
+
+class NotificationDeliveryStatus(StrEnum):
+    QUEUED = "queued"
+    PROCESSING = "processing"
+    SENT = "sent"
+    DELIVERED = "delivered"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class ProviderWebhookProcessingStatus(StrEnum):
+    PROCESSED = "processed"
+    IGNORED = "ignored"
+    FAILED = "failed"

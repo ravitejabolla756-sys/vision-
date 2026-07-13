@@ -6,12 +6,18 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.db.enums import EventType, NotificationChannel, NotificationStatus
+from app.db.enums import (
+    EventType,
+    NotificationChannel,
+    NotificationDeliveryStatus,
+    NotificationReadStatus,
+)
 from app.db.models import (
     AlertRuleRecipient,
     Camera,
     EdgeDevice,
     Notification,
+    NotificationDelivery,
     Organization,
     User,
     Zone,
@@ -172,9 +178,7 @@ def test_alert_rule_recipient_and_notification_relationships(db_session: Session
     rule = make_alert_rule(organization.id, user.id, camera_id=camera.id, zone_id=zone.id)
     db_session.add(rule)
     db_session.flush()
-    recipient = AlertRuleRecipient(
-        alert_rule_id=rule.id, user_id=user.id, channel=NotificationChannel.IN_APP
-    )
+    recipient = AlertRuleRecipient(alert_rule_id=rule.id, user_id=user.id)
     event = make_event(organization.id, camera.id, zone_id=zone.id, event_type=EventType.INTRUSION)
     db_session.add_all([recipient, event])
     db_session.flush()
@@ -183,13 +187,25 @@ def test_alert_rule_recipient_and_notification_relationships(db_session: Session
         event_id=event.id,
         alert_rule_id=rule.id,
         recipient_user_id=user.id,
-        channel=NotificationChannel.IN_APP,
-        status=NotificationStatus.QUEUED,
-        attempt_count=0,
+        title="VisionGuard intrusion event",
+        body="VisionGuard detected an event that requires staff review.",
+        severity=event.severity,
+        status=NotificationReadStatus.UNREAD,
         idempotency_key="notif-1",
     )
     db_session.add(notification)
+    db_session.flush()
+    delivery = NotificationDelivery(
+        organization_id=organization.id,
+        notification_id=notification.id,
+        channel=NotificationChannel.IN_APP,
+        status=NotificationDeliveryStatus.DELIVERED,
+        next_attempt_at=event.created_at,
+        idempotency_key="delivery-1",
+    )
+    db_session.add(delivery)
     db_session.commit()
 
     assert rule.recipients[0].user_id == user.id
     assert event.notifications[0].idempotency_key == "notif-1"
+    assert event.notifications[0].deliveries[0].idempotency_key == "delivery-1"

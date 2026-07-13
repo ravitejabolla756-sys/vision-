@@ -19,7 +19,6 @@ Excluded in this phase:
 - RTSP streaming.
 - OpenCV, YOLO, tracking, or real detector integration.
 - Frontend event pages.
-- Alert rules and notification delivery.
 - Analytics.
 
 ## Event Types
@@ -108,6 +107,14 @@ visionguard-edge flush-events
 ```
 
 Retries reuse the stable `edge_event_id`, so backend ingestion remains idempotent.
+
+Duplicate Edge retries return the original event and do not create another notification evaluation job or another `event.created` WebSocket message.
+
+## Alert Evaluation And Notifications
+
+Task 6 adds durable alert evaluation after event commit. When a new event is first stored, the backend creates one `NotificationEvaluation` row in the same PostgreSQL transaction. Rule evaluation and email delivery are handled later by the notification worker, not inside the Edge ingestion HTTP request.
+
+Cooldown suppresses notification delivery only. It never deletes, hides, or rejects the underlying event. Matching, cooldown, in-app notifications, email delivery, and retry behavior are documented in [`ALERTS_NOTIFICATIONS.md`](ALERTS_NOTIFICATIONS.md).
 
 ## Retention
 

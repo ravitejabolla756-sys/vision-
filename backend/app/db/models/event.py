@@ -92,3 +92,9 @@ class Event(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     notifications = relationship(
         "Notification", back_populates="event", cascade="all, delete-orphan"
     )
+    notification_evaluation = relationship(
+        "NotificationEvaluation",
+        back_populates="event",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )

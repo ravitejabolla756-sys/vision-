@@ -14,7 +14,6 @@ from app.db.enums import (
     EventSeverity,
     EventStatus,
     EventType,
-    NotificationChannel,
     PairingStatus,
     UserRole,
     UserStatus,
@@ -22,7 +21,9 @@ from app.db.enums import (
 )
 from app.db.models import (
     AlertRule,
+    AlertRuleCamera,
     AlertRuleRecipient,
+    AlertRuleZone,
     Camera,
     EdgeDevice,
     Event,
@@ -221,21 +222,22 @@ def seed_database() -> SeedResult:
             name="Restricted zone escalation",
             event_type=EventType.INTRUSION,
             minimum_confidence=0.8,
-            camera_id=gate_camera.id,
-            zone_id=restricted_zone.id,
             cooldown_seconds=120,
             enabled=True,
+            channel_in_app=True,
+            channel_email=False,
             created_by_user_id=owner.id,
+            updated_by_user_id=owner.id,
         )
         session.add(alert_rule)
         session.flush()
 
-        session.add(
-            AlertRuleRecipient(
-                alert_rule_id=alert_rule.id,
-                user_id=owner.id,
-                channel=NotificationChannel.IN_APP,
-            )
+        session.add_all(
+            [
+                AlertRuleCamera(alert_rule_id=alert_rule.id, camera_id=gate_camera.id),
+                AlertRuleZone(alert_rule_id=alert_rule.id, zone_id=restricted_zone.id),
+                AlertRuleRecipient(alert_rule_id=alert_rule.id, user_id=owner.id),
+            ]
         )
 
         session.commit()

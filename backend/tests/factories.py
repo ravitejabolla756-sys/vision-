@@ -17,6 +17,8 @@ from app.db.enums import (
 )
 from app.db.models import (
     AlertRule,
+    AlertRuleCamera,
+    AlertRuleZone,
     Camera,
     CameraHealthReport,
     EdgeDevice,
@@ -160,6 +162,8 @@ def make_event(organization_id: object, camera_id: object, **overrides: object) 
 def make_alert_rule(
     organization_id: object, created_by_user_id: object, **overrides: object
 ) -> AlertRule:
+    camera_id = overrides.pop("camera_id", None)
+    zone_id = overrides.pop("zone_id", None)
     values = {
         "organization_id": organization_id,
         "name": f"rule-{uuid4().hex[:6]}",
@@ -167,7 +171,14 @@ def make_alert_rule(
         "minimum_confidence": 0.7,
         "cooldown_seconds": 60,
         "enabled": True,
+        "channel_in_app": True,
+        "channel_email": False,
         "created_by_user_id": created_by_user_id,
     }
     values.update(overrides)
-    return AlertRule(**values)
+    rule = AlertRule(**values)
+    if camera_id is not None:
+        rule.cameras.append(AlertRuleCamera(camera_id=camera_id))
+    if zone_id is not None:
+        rule.zones.append(AlertRuleZone(zone_id=zone_id))
+    return rule

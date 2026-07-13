@@ -1,11 +1,11 @@
 # VisionGuard AI
 
-VisionGuard AI is a modular-monolith school safety platform with a Next.js web frontend, a FastAPI backend, and a separate Python Edge Agent. The repository currently includes the foundation, staff authentication and organization management, secure Edge device pairing and heartbeat, camera registration, normalized zones, Edge configuration sync, camera-health monitoring, a simulated event/media pipeline, and Redis-backed real-time event delivery. RTSP processing and AI detection remain intentionally out of scope at this stage.
+VisionGuard AI is a modular-monolith school safety platform with a Next.js web frontend, a FastAPI backend, and a separate Python Edge Agent. The repository currently includes the foundation, staff authentication and organization management, secure Edge device pairing and heartbeat, camera registration, normalized zones, Edge configuration sync, camera-health monitoring, a simulated event/media pipeline, Redis-backed real-time event delivery, alert rules, durable in-app notifications, and queued transactional email delivery. RTSP processing and AI detection remain intentionally out of scope at this stage.
 
 ## Architecture Summary
 
 - `frontend/`: Next.js App Router application with public login/signup, protected dashboard/profile routes, and backend-cookie session integration.
-- `backend/`: FastAPI service with health/readiness, owner registration, staff auth, Edge pairing, camera metadata, normalized zone, Edge config, camera-health, simulated event ingestion, media upload coordination, incident review APIs, and authenticated event WebSockets.
+- `backend/`: FastAPI service with health/readiness, owner registration, staff auth, Edge pairing, camera metadata, normalized zone, Edge config, camera-health, simulated event ingestion, media upload coordination, incident review APIs, alert-rule APIs, notification APIs, Resend webhook handling, and authenticated event/notification WebSockets.
 - `edge-agent/`: separate Python package for secure device pairing, local credential storage, authenticated heartbeats, safe configuration sync, simulated event submission, and durable offline queue retry. It contains no RTSP or AI integration yet.
 - `infrastructure/`: deployment and infrastructure notes for the current phase.
 - `docker-compose.yml`: local development stack for PostgreSQL, Redis, MinIO, backend, and frontend.
@@ -52,6 +52,7 @@ make setup
 - `uv run --directory backend uvicorn app.main:app --reload`
 - `uv run --directory backend visionguard-db seed`
 - `uv run --directory backend visionguard-db reset --force`
+- `uv run --directory backend visionguard-notification-worker`
 - `cd frontend && npm run dev`
 - `uv run --directory edge-agent visionguard-edge health`
 - `uv run --directory edge-agent visionguard-edge pair --name "Main Security Server"`
@@ -81,6 +82,10 @@ make setup
 - Backend readiness: `http://localhost:8000/api/v1/readiness`
 - Backend current session: `http://localhost:8000/api/v1/auth/me`
 - Backend event WebSocket: `ws://localhost:8000/api/v1/ws/events`
+- Backend alert rules: `http://localhost:8000/api/v1/alert-rules`
+- Backend notifications: `http://localhost:8000/api/v1/notifications`
+- Backend notification deliveries: `http://localhost:8000/api/v1/notification-deliveries`
+- Backend Resend webhook: `http://localhost:8000/api/v1/webhooks/resend`
 - Edge pairing: `http://localhost:8000/api/v1/edge/pair`
 - MinIO API: `http://localhost:9000`
 - MinIO Console: `http://localhost:9001`
@@ -97,3 +102,4 @@ make setup
 - Camera registration, normalized zones, Edge configuration sync, and camera-health reporting are documented in [`docs/CAMERA_MANAGEMENT.md`](docs/CAMERA_MANAGEMENT.md).
 - Simulated event ingestion, media upload, incident review, and Edge offline queue behavior are documented in [`docs/EVENT_PIPELINE.md`](docs/EVENT_PIPELINE.md).
 - Authenticated Redis-backed real-time event delivery is documented in [`docs/REALTIME_EVENTS.md`](docs/REALTIME_EVENTS.md).
+- Alert rules, durable notification evaluation, in-app notifications, email delivery, cooldown, and Resend webhook behavior are documented in [`docs/ALERTS_NOTIFICATIONS.md`](docs/ALERTS_NOTIFICATIONS.md).

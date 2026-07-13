@@ -14,6 +14,8 @@ RealtimeMessageType = Literal[
     "event.created",
     "event.updated",
     "event.media_updated",
+    "notification.created",
+    "notification.updated",
 ]
 
 
