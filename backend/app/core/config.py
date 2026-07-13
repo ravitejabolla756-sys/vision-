@@ -59,6 +59,24 @@ class Settings(BaseSettings):
         le=720,
         alias="BACKEND_INVITATION_TTL_HOURS",
     )
+    edge_pairing_code_ttl_minutes: int = Field(
+        default=15,
+        ge=5,
+        le=120,
+        alias="BACKEND_EDGE_PAIRING_CODE_TTL_MINUTES",
+    )
+    edge_heartbeat_interval_seconds: int = Field(
+        default=30,
+        ge=10,
+        le=300,
+        alias="BACKEND_EDGE_HEARTBEAT_INTERVAL_SECONDS",
+    )
+    edge_offline_threshold_seconds: int = Field(
+        default=120,
+        ge=30,
+        le=3600,
+        alias="BACKEND_EDGE_OFFLINE_THRESHOLD_SECONDS",
+    )
     frontend_app_url: str = Field(default="http://localhost:3000", alias="NEXT_PUBLIC_APP_URL")
 
     @property

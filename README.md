@@ -1,12 +1,12 @@
 # VisionGuard AI
 
-VisionGuard AI is a modular-monolith school safety platform with a Next.js web frontend, a FastAPI backend, and a separate Python Edge Agent. The repository now includes the foundation layer plus the first secure staff-authentication contract that later operational phases build on.
+VisionGuard AI is a modular-monolith school safety platform with a Next.js web frontend, a FastAPI backend, and a separate Python Edge Agent. The repository currently includes the foundation, staff authentication and organization management, plus secure Edge device pairing and heartbeat. Camera and AI processing remain intentionally out of scope at this stage.
 
 ## Architecture Summary
 
 - `frontend/`: Next.js App Router application with public login/signup, protected dashboard/profile routes, and backend-cookie session integration.
 - `backend/`: FastAPI service with health/readiness endpoints plus owner registration, login, session refresh, logout, and current-user APIs backed by secure cookies and refresh-token rotation.
-- `edge-agent/`: separate Python package for future device-side runtime concerns, currently limited to configuration, logging, and CLI health/version commands.
+- `edge-agent/`: separate Python package for secure device pairing, local credential storage, authenticated heartbeats, and bounded network retry. It contains no camera or AI integration yet.
 - `infrastructure/`: deployment and infrastructure notes for the current phase.
 - `docker-compose.yml`: local development stack for PostgreSQL, Redis, MinIO, backend, and frontend.
 
@@ -54,6 +54,9 @@ make setup
 - `uv run --directory backend visionguard-db reset --force`
 - `cd frontend && npm run dev`
 - `uv run --directory edge-agent visionguard-edge health`
+- `uv run --directory edge-agent visionguard-edge pair --name "Main Security Server"`
+- `uv run --directory edge-agent visionguard-edge heartbeat --once`
+- `uv run --directory edge-agent visionguard-edge run`
 
 ## Testing Commands
 
@@ -72,6 +75,7 @@ make setup
 - Backend versioned health: `http://localhost:8000/api/v1/health`
 - Backend readiness: `http://localhost:8000/api/v1/readiness`
 - Backend current session: `http://localhost:8000/api/v1/auth/me`
+- Edge pairing: `http://localhost:8000/api/v1/edge/pair`
 - MinIO API: `http://localhost:9000`
 - MinIO Console: `http://localhost:9001`
 
@@ -83,3 +87,4 @@ make setup
 - If the frontend cannot reach the backend, check `NEXT_PUBLIC_API_BASE_URL` in `.env`.
 - The database seed command prints a development-only owner password if `BACKEND_SEED_OWNER_PASSWORD` is unset.
 - Authentication uses `BACKEND_AUTH_SECRET_KEY`; change the development value before sharing an environment with anyone else.
+- Edge Agent pairing, credential storage, rotation, revocation, and heartbeat operations are documented in [`docs/EDGE_PAIRING.md`](docs/EDGE_PAIRING.md).

@@ -37,8 +37,9 @@ def test_alembic_upgrade_and_current(tmp_path: Path, monkeypatch: MonkeyPatch) -
 
     assert "organizations" in tables
     assert "staff_invitations" in tables
+    assert "edge_pairing_codes" in tables
     assert "events" in tables
-    assert current_revision == "20250713_02"
+    assert current_revision == "20250713_03"
 
 
 def test_alembic_downgrade_and_reupgrade_task1(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
@@ -76,9 +77,46 @@ def test_alembic_downgrade_and_reupgrade_task1(tmp_path: Path, monkeypatch: Monk
             column["name"] for column in inspect(connection).get_columns("users")
         }
 
-    assert current_revision == "20250713_02"
+    assert current_revision == "20250713_03"
     assert "staff_invitations" in tables_after_upgrade
+    assert "edge_pairing_codes" in tables_after_upgrade
     assert "session_version" in user_columns_after_upgrade
+    engine.dispose()
+
+
+def test_alembic_downgrade_and_reupgrade_task2(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    database_url = f"sqlite+pysqlite:///{tmp_path / 'task2-cycle.db'}"
+    monkeypatch.setenv("BACKEND_DATABASE_URL", database_url)
+    reset_settings_cache()
+    reset_engine_cache()
+    config = make_alembic_config(database_url)
+
+    command.upgrade(config, "head")
+    command.downgrade(config, "20250713_02")
+
+    engine = create_engine(database_url)
+    with engine.connect() as connection:
+        inspector = inspect(connection)
+        tables = inspector.get_table_names()
+        edge_columns = {column["name"] for column in inspector.get_columns("edge_devices")}
+    assert "edge_pairing_codes" not in tables
+    assert "credential_version" not in edge_columns
+    assert "revoked_at" not in edge_columns
+    engine.dispose()
+
+    command.upgrade(config, "head")
+    engine = create_engine(database_url)
+    with engine.connect() as connection:
+        inspector = inspect(connection)
+        current_revision = connection.execute(
+            text("SELECT version_num FROM alembic_version")
+        ).scalar_one()
+        tables = inspector.get_table_names()
+        edge_columns = {column["name"] for column in inspector.get_columns("edge_devices")}
+
+    assert current_revision == "20250713_03"
+    assert "edge_pairing_codes" in tables
+    assert {"credential_version", "platform", "hostname", "revoked_at"} <= edge_columns
     engine.dispose()
 
 

@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import json
+from io import StringIO
 
 from _pytest.monkeypatch import MonkeyPatch
+from pydantic import SecretStr
 from pytest import CaptureFixture
 
 from visionguard_edge import __version__
 from visionguard_edge.cli import main
+from visionguard_edge.client import PairingResult
+from visionguard_edge.identity import DeviceIdentity
 
 
 def test_version_command(capsys: CaptureFixture[str], monkeypatch: MonkeyPatch) -> None:
@@ -28,3 +32,108 @@ def test_health_command(capsys: CaptureFixture[str], monkeypatch: MonkeyPatch) -
     assert exit_code == 0
     assert payload["status"] == "ok"
     assert payload["service"] == "visionguard-edge"
+
+
+def test_status_command_outputs_safe_fields(
+    capsys: CaptureFixture[str], monkeypatch: MonkeyPatch
+) -> None:
+    class FakeStore:
+        def load(self) -> DeviceIdentity:
+            return DeviceIdentity(
+                device_id="11111111-1111-1111-1111-111111111111",
+                credential=SecretStr("private-secret"),
+                heartbeat_interval_seconds=30,
+            )
+
+    class FakeClient:
+        def me(self, _identity: DeviceIdentity) -> dict[str, object]:
+            return {
+                "status": "online",
+                "display_name": "Main Edge",
+                "last_heartbeat_at": "2026-07-13T00:00:00Z",
+            }
+
+    monkeypatch.setattr("sys.argv", ["visionguard-edge", "status"])
+    monkeypatch.setattr(
+        "visionguard_edge.cli._components",
+        lambda _settings: (FakeStore(), FakeClient()),
+    )
+
+    exit_code = main()
+
+    output = capsys.readouterr().out
+    assert exit_code == 0
+    assert json.loads(output)["status"] == "online"
+    assert "private-secret" not in output
+
+
+def test_run_command_shuts_down_cleanly(
+    capsys: CaptureFixture[str], monkeypatch: MonkeyPatch
+) -> None:
+    class FakeStore:
+        def load(self) -> DeviceIdentity:
+            return DeviceIdentity(
+                device_id="11111111-1111-1111-1111-111111111111",
+                credential=SecretStr("private-secret"),
+                heartbeat_interval_seconds=30,
+            )
+
+    class FakeRunner:
+        def run(self, _identity: DeviceIdentity) -> None:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr("sys.argv", ["visionguard-edge", "run"])
+    monkeypatch.setattr(
+        "visionguard_edge.cli._components",
+        lambda _settings: (FakeStore(), object()),
+    )
+    monkeypatch.setattr(
+        "visionguard_edge.cli._runner",
+        lambda _settings, _store, _client: FakeRunner(),
+    )
+
+    exit_code = main()
+
+    assert exit_code == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "stopped"
+
+
+def test_pair_command_persists_but_never_prints_credential(
+    capsys: CaptureFixture[str], monkeypatch: MonkeyPatch
+) -> None:
+    saved: list[DeviceIdentity] = []
+
+    class FakeStore:
+        def exists(self) -> bool:
+            return False
+
+        def save(self, identity: DeviceIdentity, *, force: bool = False) -> None:
+            assert force is False
+            saved.append(identity)
+
+    class FakeClient:
+        def pair(self, **_kwargs: object) -> PairingResult:
+            return PairingResult(
+                device_id="11111111-1111-1111-1111-111111111111",
+                credential="11111111-1111-1111-1111-111111111111.private-secret",
+                heartbeat_interval_seconds=30,
+            )
+
+    monkeypatch.setattr(
+        "sys.argv",
+        ["visionguard-edge", "pair", "--code-stdin", "--name", "Main Edge"],
+    )
+    monkeypatch.setattr("sys.stdin", StringIO("one-time-pairing-code\n"))
+    monkeypatch.setattr(
+        "visionguard_edge.cli._components",
+        lambda _settings: (FakeStore(), FakeClient()),
+    )
+
+    exit_code = main()
+
+    output = capsys.readouterr().out
+    assert exit_code == 0
+    assert len(saved) == 1
+    assert saved[0].credential.get_secret_value().endswith("private-secret")
+    assert "private-secret" not in output
+    assert "one-time-pairing-code" not in output

@@ -52,6 +52,9 @@ uploads/
 *.key
 *.crt
 secrets/
+.visionguard-edge/
+edge-agent/identity.json
+edge-agent/device-identity.json
 
 # Package managers
 package-lock.json.*

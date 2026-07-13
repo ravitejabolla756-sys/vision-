@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -16,10 +17,37 @@ class EdgeSettings(BaseSettings):
 
     environment: str = Field(default="development", alias="EDGE_AGENT_ENV")
     log_level: str = Field(default="INFO", alias="EDGE_AGENT_LOG_LEVEL")
-    device_id: str = Field(alias="EDGE_AGENT_DEVICE_ID")
-    cloud_api_url: str = Field(alias="EDGE_AGENT_CLOUD_API_URL")
+    cloud_api_url: str = Field(
+        default="http://localhost:8000/api/v1",
+        alias="EDGE_AGENT_CLOUD_API_URL",
+    )
+    identity_path: Path | None = Field(default=None, alias="EDGE_AGENT_IDENTITY_PATH")
+    request_timeout_seconds: float = Field(
+        default=10.0,
+        gt=0,
+        le=120,
+        alias="EDGE_AGENT_REQUEST_TIMEOUT_SECONDS",
+    )
+    retry_max_attempts: int = Field(
+        default=5,
+        ge=1,
+        le=20,
+        alias="EDGE_AGENT_RETRY_MAX_ATTEMPTS",
+    )
+    retry_base_delay_seconds: float = Field(
+        default=1.0,
+        gt=0,
+        le=60,
+        alias="EDGE_AGENT_RETRY_BASE_DELAY_SECONDS",
+    )
+    retry_max_delay_seconds: float = Field(
+        default=30.0,
+        gt=0,
+        le=300,
+        alias="EDGE_AGENT_RETRY_MAX_DELAY_SECONDS",
+    )
 
 
 @lru_cache
 def get_settings() -> EdgeSettings:
-    return EdgeSettings()  # type: ignore[call-arg]
+    return EdgeSettings()

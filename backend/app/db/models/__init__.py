@@ -2,6 +2,7 @@ from app.db.models.alert_rule import AlertRule, AlertRuleRecipient
 from app.db.models.audit_log import AuditLog
 from app.db.models.camera import Camera
 from app.db.models.edge_device import EdgeDevice
+from app.db.models.edge_pairing_code import EdgePairingCode
 from app.db.models.event import Event
 from app.db.models.event_media import EventMedia
 from app.db.models.notification import Notification
@@ -17,6 +18,7 @@ __all__ = [
     "AuditLog",
     "Camera",
     "EdgeDevice",
+    "EdgePairingCode",
     "Event",
     "EventMedia",
     "Notification",
