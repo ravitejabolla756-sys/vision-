@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import type { FormEvent } from "react";
 import { useState } from "react";
 
@@ -22,6 +23,7 @@ const initialState: LoginState = {
 
 export function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [formState, setFormState] = useState<LoginState>(initialState);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -38,7 +40,12 @@ export function LoginForm() {
         organization_slug: formState.organizationSlug || undefined,
       });
       setFormState(initialState);
-      router.push("/dashboard");
+      const returnTo = searchParams.get("returnTo");
+      router.push(
+        returnTo?.startsWith("/") && !returnTo.startsWith("//")
+          ? returnTo
+          : "/dashboard",
+      );
       router.refresh();
     } catch (error) {
       if (error instanceof ApiClientError) {

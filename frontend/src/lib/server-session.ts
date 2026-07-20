@@ -6,8 +6,10 @@ import { redirect } from "next/navigation";
 import type { ApiEnvelope } from "@/types/api";
 import type { SessionResponse, SessionUser } from "@/types/auth";
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+const SERVER_API_BASE_URL =
+  process.env.BACKEND_INTERNAL_API_BASE_URL ??
+  process.env.NEXT_PUBLIC_API_BASE_URL ??
+  "http://localhost:8000";
 
 export async function getServerSession(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
@@ -16,7 +18,7 @@ export async function getServerSession(): Promise<SessionUser | null> {
     return null;
   }
 
-  const response = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
+  const response = await fetch(`${SERVER_API_BASE_URL}/api/v1/auth/me`, {
     headers: {
       cookie: cookieHeader,
     },

@@ -4,7 +4,7 @@ VisionGuard AI is a modular-monolith school safety platform with a Next.js web f
 
 ## Architecture Summary
 
-- `frontend/`: Next.js App Router application with public login/signup, protected dashboard/profile routes, and backend-cookie session integration.
+- `frontend/`: Next.js App Router application with public login/signup, invitation acceptance, protected operations routes, backend-cookie session integration, CSRF-aware API calls, and authenticated WebSocket resync.
 - `backend/`: FastAPI service with health/readiness, owner registration, staff auth, Edge pairing, camera metadata, normalized zone, Edge config, camera-health, simulated event ingestion, media upload coordination, incident review APIs, alert-rule APIs, notification APIs, anonymous metrics APIs, Resend webhook handling, and authenticated event/notification/metric WebSockets.
 - `edge-agent/`: separate Python package for secure device pairing, local credential storage, authenticated heartbeats, safe configuration sync, simulated event submission, simulated aggregate metrics, and durable offline queue retry. It contains no RTSP or AI integration yet.
 - `infrastructure/`: deployment and infrastructure notes for the current phase.
@@ -95,13 +95,22 @@ make setup
 - Edge pairing: `http://localhost:8000/api/v1/edge/pair`
 - MinIO API: `http://localhost:9000`
 - MinIO Console: `http://localhost:9001`
+- Frontend dashboard: `http://localhost:3000/dashboard`
+- Frontend events: `http://localhost:3000/events`
+- Frontend cameras: `http://localhost:3000/cameras`
+- Frontend Edge devices: `http://localhost:3000/edge-devices`
+- Frontend staff: `http://localhost:3000/staff`
+- Frontend alert rules: `http://localhost:3000/alert-rules`
+- Frontend notifications: `http://localhost:3000/notifications`
+- Frontend metrics: `http://localhost:3000/metrics`
 
 ## Troubleshooting
 
 - If `make setup` fails, ensure `uv`, `node`, and `npm` are installed and on `PATH`.
 - If backend or edge-agent commands fail locally, verify you are using Python 3.12 for full runtime compatibility.
 - If Docker commands fail, install Docker Desktop and confirm `docker compose` is available.
-- If the frontend cannot reach the backend, check `NEXT_PUBLIC_API_BASE_URL` in `.env`.
+- If browser API calls fail, check `NEXT_PUBLIC_API_BASE_URL` in `.env`.
+- If protected pages fail inside Docker, check the server-only `BACKEND_INTERNAL_API_BASE_URL` value.
 - The database seed command prints a development-only owner password if `BACKEND_SEED_OWNER_PASSWORD` is unset.
 - Authentication uses `BACKEND_AUTH_SECRET_KEY`; change the development value before sharing an environment with anyone else.
 - Edge Agent pairing, credential storage, rotation, revocation, and heartbeat operations are documented in [`docs/EDGE_PAIRING.md`](docs/EDGE_PAIRING.md).
@@ -110,3 +119,4 @@ make setup
 - Authenticated Redis-backed real-time event delivery is documented in [`docs/REALTIME_EVENTS.md`](docs/REALTIME_EVENTS.md).
 - Alert rules, durable notification evaluation, in-app notifications, email delivery, cooldown, and Resend webhook behavior are documented in [`docs/ALERTS_NOTIFICATIONS.md`](docs/ALERTS_NOTIFICATIONS.md).
 - Anonymous occupancy, entry, and exit metrics are documented in [`docs/CAMPUS_METRICS.md`](docs/CAMPUS_METRICS.md).
+- Frontend/backend integration is documented in [`docs/FRONTEND_INTEGRATION.md`](docs/FRONTEND_INTEGRATION.md).

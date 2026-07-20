@@ -15,6 +15,14 @@ Protected routes:
 
 - `/dashboard`
 - `/profile`
+- `/events`
+- `/cameras`
+- `/edge-devices`
+- `/staff`
+- `/alert-rules`
+- `/notifications`
+- `/metrics`
+- `/organization`
 
 Protected routes must verify the backend session on the server side before rendering.
 
@@ -46,8 +54,8 @@ Protected routes must verify the backend session on the server side before rende
 
 - Login form wired to backend auth.
 - Signup form wired to backend owner registration.
-- Protected dashboard shell.
+- Invitation acceptance wired to backend invitation acceptance.
+- Protected operations dashboard wired to organization, staff, Edge device, camera, event, notification, alert-rule, and anonymous metrics APIs.
 - Protected profile page.
 - Logout action backed by the backend cookie session.
-
-This is intentionally the minimum frontend session surface required before camera, edge-device, and operator workflows are implemented.
+- Authenticated WebSocket connection backed by server cookies, with REST resync after reconnect.

@@ -8,15 +8,15 @@ export default async function HomePage() {
     <section className="grid gap-6 lg:grid-cols-[1.4fr_0.9fr]">
       <div className="space-y-4 rounded-lg border border-slate-200 bg-white/90 p-8 shadow-sm">
         <p className="text-sm font-semibold uppercase tracking-wide text-signal">
-          Auth phase
+          Operations workspace
         </p>
         <h1 className="text-4xl font-semibold text-ink">
-          VisionGuard AI staff access shell
+          VisionGuard AI operations dashboard
         </h1>
         <p className="max-w-2xl text-base leading-7 text-steel">
-          The application now supports owner registration, staff login, secure
-          backend-managed session cookies, and protected routes for the
-          dashboard and profile surfaces.
+          The application connects authenticated staff to the backend for camera
+          health, Edge devices, events, alert rules, notifications, and
+          anonymous campus metrics.
         </p>
         <div className="flex flex-wrap gap-3 pt-2">
           <Link
@@ -38,8 +38,9 @@ export default async function HomePage() {
       <div className="rounded-lg border border-slate-200 bg-slate-900 p-8 text-slate-100 shadow-sm">
         <h2 className="text-lg font-semibold">Current status</h2>
         <p className="mt-3 text-sm leading-6 text-slate-300">
-          Event workflows, camera operations, edge-device management, and
-          analytics still remain gated behind later implementation phases.
+          RTSP ingestion and real AI detection are intentionally outside this
+          frontend integration phase. The dashboard uses backend APIs and
+          authenticated WebSocket resynchronization for completed MVP surfaces.
         </p>
       </div>
     </section>

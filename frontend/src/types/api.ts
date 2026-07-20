@@ -12,6 +12,18 @@ export type ApiEnvelope<T> = {
   };
 };
 
+export type PaginatedEnvelope<T> = {
+  data: T[];
+  pagination: {
+    limit: number;
+    next_cursor: string | null;
+    has_more: boolean;
+  };
+  meta: {
+    request_id: string;
+  };
+};
+
 export type ApiErrorEnvelope = {
   error: {
     code: string;
