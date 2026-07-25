@@ -28,6 +28,57 @@ class EdgeSettings(BaseSettings):
         default=None,
         alias="EDGE_AGENT_METRICS_OUTBOX_PATH",
     )
+    credential_store_path: Path | None = Field(
+        default=None,
+        alias="EDGE_AGENT_CREDENTIAL_STORE_PATH",
+    )
+    credential_master_key_file: Path | None = Field(
+        default=None,
+        alias="EDGE_AGENT_CREDENTIAL_MASTER_KEY_FILE",
+    )
+    credential_master_key_b64: str | None = Field(
+        default=None,
+        alias="EDGE_AGENT_CREDENTIAL_MASTER_KEY_B64",
+    )
+    ffmpeg_path: str = Field(default="ffmpeg", alias="EDGE_AGENT_FFMPEG_PATH")
+    ffprobe_path: str = Field(default="ffprobe", alias="EDGE_AGENT_FFPROBE_PATH")
+    rtsp_transport: str = Field(default="tcp", alias="EDGE_AGENT_RTSP_TRANSPORT")
+    rtsp_probe_timeout_seconds: float = Field(
+        default=8.0,
+        gt=0,
+        le=120,
+        alias="EDGE_AGENT_RTSP_PROBE_TIMEOUT_SECONDS",
+    )
+    rtsp_read_timeout_seconds: float = Field(
+        default=15.0,
+        gt=0,
+        le=300,
+        alias="EDGE_AGENT_RTSP_READ_TIMEOUT_SECONDS",
+    )
+    rtsp_sample_fps: float = Field(
+        default=2.0,
+        gt=0,
+        le=30,
+        alias="EDGE_AGENT_RTSP_SAMPLE_FPS",
+    )
+    rtsp_max_concurrent_streams: int = Field(
+        default=8,
+        ge=1,
+        le=128,
+        alias="EDGE_AGENT_RTSP_MAX_CONCURRENT_STREAMS",
+    )
+    rtsp_backoff_base_seconds: float = Field(
+        default=1.0,
+        gt=0,
+        le=60,
+        alias="EDGE_AGENT_RTSP_BACKOFF_BASE_SECONDS",
+    )
+    rtsp_backoff_max_seconds: float = Field(
+        default=60.0,
+        gt=0,
+        le=600,
+        alias="EDGE_AGENT_RTSP_BACKOFF_MAX_SECONDS",
+    )
     request_timeout_seconds: float = Field(
         default=10.0,
         gt=0,

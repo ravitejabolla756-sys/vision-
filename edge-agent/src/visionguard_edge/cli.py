@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import getpass
 import json
+import os
 import socket
 import sys
 import uuid
@@ -25,6 +26,16 @@ from visionguard_edge.config_cache import (
     ConfigCacheStore,
     EdgeConfigCache,
 )
+from visionguard_edge.credentials import (
+    CameraCredentialStatus,
+    CredentialConfigurationError,
+    CredentialNotFoundError,
+    CredentialStoreError,
+    EncryptedFileCameraCredentialStore,
+    credential_from_url,
+    default_credential_store_path,
+    default_master_key_provider,
+)
 from visionguard_edge.event_outbox import (
     EventOutbox,
     EventOutboxError,
@@ -44,7 +55,9 @@ from visionguard_edge.metrics_outbox import (
     QueuedMetric,
     default_metrics_outbox_path,
 )
+from visionguard_edge.rtsp import FFmpegStreamReader, StreamReaderError, ffmpeg_available
 from visionguard_edge.runtime import HeartbeatRunner
+from visionguard_edge.streams import build_default_stream_manager
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -72,6 +85,40 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers.add_parser("run", help="Run the heartbeat loop")
     subparsers.add_parser("sync-config", help="Fetch safe camera configuration from the cloud")
     subparsers.add_parser("cameras", help="List safe configured cameras from the local cache")
+    credentials_parser = subparsers.add_parser(
+        "camera-credentials",
+        help="Manage local encrypted camera credentials",
+    )
+    credential_subparsers = credentials_parser.add_subparsers(
+        dest="credential_command",
+        required=True,
+    )
+    credential_set = credential_subparsers.add_parser("set", help="Set local RTSP credentials")
+    credential_set.add_argument("--camera-id", required=True)
+    credential_set.add_argument("--url", required=True, help="RTSP URL without embedded userinfo")
+    credential_set.add_argument("--username-env", help="Environment variable containing username")
+    credential_set.add_argument("--password-env", help="Environment variable containing password")
+    credential_set.add_argument("--username-file", help="File containing username")
+    credential_set.add_argument("--password-file", help="File containing password")
+    credential_set.add_argument("--transport", choices=("tcp", "udp"), default=None)
+    credential_status = credential_subparsers.add_parser("status", help="Show safe status")
+    credential_status.add_argument("--camera-id", required=True)
+    credential_delete = credential_subparsers.add_parser("delete", help="Delete local credentials")
+    credential_delete.add_argument("--camera-id", required=True)
+    credential_delete.add_argument("--yes", action="store_true", help="Confirm noninteractively")
+    credential_subparsers.add_parser("list", help="List safe credential statuses")
+    camera_test_parser = subparsers.add_parser("camera-test", help="Probe a camera stream safely")
+    camera_test_parser.add_argument("--camera-id", required=True)
+    stream_parser = subparsers.add_parser(
+        "streams",
+        help="Reconcile streams and submit health once",
+    )
+    stream_parser.add_argument(
+        "--no-read",
+        action="store_true",
+        help="Probe/start without reading frames",
+    )
+    subparsers.add_parser("doctor", help="Run local Edge Agent diagnostics without secrets")
     simulate_parser = subparsers.add_parser(
         "simulate-event",
         help="Queue and upload a simulated person, intrusion, or crowd event",
@@ -159,6 +206,45 @@ def main() -> int:
                     "config_cache_path": str(config_cache.path),
                     "event_outbox_path": str(event_outbox_path),
                     "metrics_outbox_path": str(metrics_outbox_path),
+                    "credential_store_path": str(
+                        settings.credential_store_path or default_credential_store_path()
+                    ),
+                }
+            )
+            return 0
+
+        if args.command == "doctor":
+            credential_ready = True
+            credential_error = None
+            try:
+                _credential_store(settings).list_status()
+            except CredentialStoreError as exc:
+                credential_ready = False
+                credential_error = str(exc)
+            backend_reachable = False
+            if store.exists():
+                try:
+                    client.me(store.load())
+                    backend_reachable = True
+                except (EdgeClientError, IdentityError):
+                    backend_reachable = False
+            _print_json(
+                {
+                    "status": "ok",
+                    "ffmpeg": ffmpeg_available(settings.ffmpeg_path, settings.ffprobe_path),
+                    "credential_store": {
+                        "ready": credential_ready,
+                        "error": credential_error,
+                        "path": str(
+                            settings.credential_store_path or default_credential_store_path()
+                        ),
+                    },
+                    "identity": {"paired": store.exists(), "path": str(store.path)},
+                    "config_cache": {
+                        "exists": config_cache.exists(),
+                        "path": str(config_cache.path),
+                    },
+                    "backend": {"reachable": backend_reachable},
                 }
             )
             return 0
@@ -189,6 +275,10 @@ def main() -> int:
             )
             store.save(identity, force=args.force)
             _print_json({"status": "paired", "device_id": identity.device_id})
+            return 0
+
+        if args.command == "camera-credentials":
+            _handle_camera_credentials(args, settings)
             return 0
 
         identity = store.load()
@@ -250,12 +340,71 @@ def main() -> int:
             )
             return 0
 
+        if args.command == "camera-test":
+            credential_store = _credential_store(settings)
+            test_camera_id = uuid.UUID(args.camera_id)
+            try:
+                stored_credential = credential_store.get(test_camera_id)
+            except CredentialNotFoundError as exc:
+                raise CredentialStoreError("Local camera credentials are not configured.") from exc
+            reader = FFmpegStreamReader(
+                ffmpeg_path=settings.ffmpeg_path,
+                ffprobe_path=settings.ffprobe_path,
+                probe_timeout_seconds=settings.rtsp_probe_timeout_seconds,
+                read_timeout_seconds=settings.rtsp_read_timeout_seconds,
+                sample_fps=settings.rtsp_sample_fps,
+            )
+            try:
+                probe = reader.probe(stored_credential)
+            except StreamReaderError as exc:
+                _print_json(
+                    {"camera_id": str(test_camera_id), "status": "failed", "stage": exc.code}
+                )
+                return 2
+            finally:
+                reader.stop()
+            _print_json(
+                {
+                    "camera_id": str(test_camera_id),
+                    "status": "ok",
+                    "width": probe.width,
+                    "height": probe.height,
+                    "codec": probe.codec,
+                    "pixel_format": probe.pixel_format,
+                    "observed_fps": probe.observed_fps,
+                }
+            )
+            return 0
+
+        if args.command == "streams":
+            credential_store = _credential_store(settings)
+            manager = build_default_stream_manager(
+                identity=identity,
+                client=client,
+                config_cache=config_cache,
+                credential_store=credential_store,
+                ffmpeg_path=settings.ffmpeg_path,
+                ffprobe_path=settings.ffprobe_path,
+                probe_timeout_seconds=settings.rtsp_probe_timeout_seconds,
+                read_timeout_seconds=settings.rtsp_read_timeout_seconds,
+                sample_fps=settings.rtsp_sample_fps,
+                max_streams=settings.rtsp_max_concurrent_streams,
+                backoff_base_seconds=settings.rtsp_backoff_base_seconds,
+                backoff_max_seconds=settings.rtsp_backoff_max_seconds,
+            )
+            try:
+                stream_result = manager.reconcile_once(read_frames=not args.no_read)
+            finally:
+                manager.shutdown()
+            _print_json(stream_result)
+            return 0
+
         if args.command == "simulate-event":
             event_outbox = EventOutbox(event_outbox_path)
             cached = _require_config(config_cache)
-            camera_id = _resolve_camera_id(cached, args.camera_id)
+            simulated_camera_id = _resolve_camera_id(cached, args.camera_id)
             payload = _simulated_event_payload(
-                camera_id=camera_id,
+                camera_id=simulated_camera_id,
                 event_type=args.event_type,
                 confidence=args.confidence,
                 zone_id=args.zone_id,
@@ -267,12 +416,12 @@ def main() -> int:
                 snapshot_path=args.snapshot_path,
                 clip_path=args.clip_path,
             )
-            result = _flush_event_outbox(
+            event_flush_result = _flush_event_outbox(
                 identity=identity,
                 client=client,
                 outbox=event_outbox,
             )
-            _print_json({"queued": event_outbox.count_pending(), **result})
+            _print_json({"queued": event_outbox.count_pending(), **event_flush_result})
             return 0
 
         if args.command == "event-queue":
@@ -287,21 +436,21 @@ def main() -> int:
 
         if args.command == "flush-events":
             event_outbox = EventOutbox(event_outbox_path)
-            result = _flush_event_outbox(
+            event_flush_result = _flush_event_outbox(
                 identity=identity,
                 client=client,
                 outbox=event_outbox,
             )
-            _print_json({"queued": event_outbox.count_pending(), **result})
+            _print_json({"queued": event_outbox.count_pending(), **event_flush_result})
             return 0
 
         if args.command == "simulate-metrics":
             metrics_outbox = MetricsOutbox(metrics_outbox_path)
             cached = _require_config(config_cache)
-            camera_id = _resolve_camera_id(cached, args.camera_id)
+            metric_camera_id = _resolve_camera_id(cached, args.camera_id)
             queued = 0
             for payload in _simulated_metric_payloads(
-                camera_id=camera_id,
+                camera_id=metric_camera_id,
                 zone_id=args.zone_id,
                 metric_type=args.metric_type,
                 start=args.start,
@@ -315,7 +464,7 @@ def main() -> int:
                     payload=payload,
                 ):
                     queued += 1
-            result = _flush_metrics_outbox(
+            metric_flush_result = _flush_metrics_outbox(
                 identity=identity,
                 client=client,
                 outbox=metrics_outbox,
@@ -325,7 +474,7 @@ def main() -> int:
                     "simulated": True,
                     "queued_new": queued,
                     "queued": metrics_outbox.count_pending(),
-                    **result,
+                    **metric_flush_result,
                 }
             )
             return 0
@@ -344,12 +493,12 @@ def main() -> int:
 
         if args.command == "flush-metrics":
             metrics_outbox = MetricsOutbox(metrics_outbox_path)
-            result = _flush_metrics_outbox(
+            metric_flush_result = _flush_metrics_outbox(
                 identity=identity,
                 client=client,
                 outbox=metrics_outbox,
             )
-            _print_json({"queued": metrics_outbox.count_pending(), **result})
+            _print_json({"queued": metrics_outbox.count_pending(), **metric_flush_result})
             return 0
 
         runner = _runner(settings, store, client)
@@ -377,6 +526,7 @@ def main() -> int:
         return 3
     except (
         ConfigCacheError,
+        CredentialStoreError,
         EdgeClientError,
         EventOutboxError,
         IdentityError,
@@ -395,6 +545,100 @@ def _print_json(payload: dict[str, object]) -> None:
 
 def _print_error(message: str) -> None:
     print(json.dumps({"error": message}, separators=(",", ":")), file=sys.stderr)
+
+
+def _credential_store(settings: EdgeSettings) -> EncryptedFileCameraCredentialStore:
+    provider = default_master_key_provider(
+        environment=settings.environment,
+        master_key_b64=settings.credential_master_key_b64,
+        master_key_file=settings.credential_master_key_file,
+    )
+    return EncryptedFileCameraCredentialStore(
+        settings.credential_store_path or default_credential_store_path(),
+        provider,
+    )
+
+
+def _handle_camera_credentials(args: Any, settings: EdgeSettings) -> None:
+    credential_store = _credential_store(settings)
+    if args.credential_command == "list":
+        _print_json(
+            {
+                "credentials": [
+                    _credential_status_payload(status) for status in credential_store.list_status()
+                ]
+            }
+        )
+        return
+    credential_camera_id = uuid.UUID(args.camera_id)
+    if args.credential_command == "status":
+        _print_json(_credential_status_payload(credential_store.status(credential_camera_id)))
+        return
+    if args.credential_command == "delete":
+        if not args.yes:
+            confirmation = input("Delete local camera credentials? Type DELETE: ")
+            if confirmation != "DELETE":
+                raise CredentialStoreError("Credential deletion was not confirmed.")
+        deleted = credential_store.delete(credential_camera_id)
+        _print_json({"camera_id": str(credential_camera_id), "deleted": deleted})
+        return
+    username = _read_secret_input(
+        label="RTSP username",
+        env_name=args.username_env,
+        file_path=args.username_file,
+        required=False,
+    )
+    password = _read_secret_input(
+        label="RTSP password",
+        env_name=args.password_env,
+        file_path=args.password_file,
+        required=False,
+        hidden=True,
+    )
+    credential_input = credential_from_url(
+        camera_id=credential_camera_id,
+        url=args.url,
+        username=username,
+        password=password,
+        transport=args.transport or settings.rtsp_transport,
+    )
+    status = credential_store.set(credential_input)
+    _print_json(_credential_status_payload(status))
+
+
+def _credential_status_payload(status: CameraCredentialStatus) -> dict[str, object]:
+    camera_id = status.camera_id
+    return {
+        "camera_id": str(camera_id),
+        "configured": status.configured,
+        "version": status.version,
+        "updated_at": status.updated_at,
+    }
+
+
+def _read_secret_input(
+    *,
+    label: str,
+    env_name: str | None,
+    file_path: str | None,
+    required: bool,
+    hidden: bool = False,
+) -> str | None:
+    if env_name:
+        value = os.environ.get(env_name)
+        if value is None and required:
+            raise CredentialConfigurationError(f"{label} environment variable is missing.")
+        return value
+    if file_path:
+        try:
+            return Path(file_path).read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            raise CredentialConfigurationError(f"{label} file could not be read.") from exc
+    prompt = f"{label}: "
+    value = getpass.getpass(prompt).strip() if hidden else input(prompt).strip()
+    if not value and required:
+        raise CredentialConfigurationError(f"{label} is required.")
+    return value or None
 
 
 def _require_config(config_cache: ConfigCacheStore) -> EdgeConfigCache:

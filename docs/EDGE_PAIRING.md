@@ -42,6 +42,8 @@ The normal pairing command prompts without echoing the code. `--code-stdin` supp
 
 The CLI never prints the permanent credential.
 
+Pairing credentials authenticate the Edge Agent to the cloud. Camera stream credentials are separate local secrets and are documented in [`EDGE_RTSP.md`](EDGE_RTSP.md). Do not copy camera credentials into the Edge identity store or cloud pairing APIs.
+
 ## Credential Storage
 
 The identity file is written atomically outside the repository. File permissions are restricted to the current user where the operating system supports POSIX modes.

@@ -1,6 +1,6 @@
 # Camera Registration And Health Monitoring
 
-This document describes Task 3 camera management. It intentionally excludes RTSP connection handling, ONVIF discovery, video streaming, AI detection, events, media capture, alert rules, notifications, analytics, and frontend camera pages.
+This document describes cloud camera management. The cloud still excludes RTSP credentials, ONVIF discovery, video streaming, AI detection, events, media capture, alert rules, notifications, analytics, and frontend camera pages from this contract. Edge-only RTSP ingestion is documented separately in [`EDGE_RTSP.md`](EDGE_RTSP.md).
 
 ## Cloud Camera Metadata
 
@@ -15,6 +15,8 @@ The backend stores only safe camera configuration:
 - Normalized zones.
 
 The backend must not accept, store, return, or log RTSP URLs, usernames, passwords, ONVIF credentials, authorization headers, full local connection strings, or video streams.
+
+Actual RTSP connection details are configured only on the Edge Agent through the encrypted local credential store documented in [`EDGE_RTSP.md`](EDGE_RTSP.md).
 
 ## Registration Rules
 
@@ -77,6 +79,8 @@ POST /api/v1/edge/cameras/health
 ```
 
 Each report includes a stable report UUID, camera UUID, status, optional Edge-observed timestamp, optional FPS, optional latency, optional packet-loss percentage, sanitized error code, sanitized error summary, and safe metadata.
+
+RTSP-derived health reports must use bounded safe error categories and must not include hostnames, connection strings, command lines, usernames, passwords, or raw FFmpeg stderr.
 
 Reports are accepted only for cameras assigned to the authenticated Edge device. Duplicate report IDs are handled idempotently.
 

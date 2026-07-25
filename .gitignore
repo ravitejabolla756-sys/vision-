@@ -56,11 +56,15 @@ secrets/
 edge-agent/identity.json
 edge-agent/device-identity.json
 edge-agent/config.json
+edge-agent/camera-credentials.json
+edge-agent/*.key
+edge-agent/*.key.json
 edge-agent/.config-cache/
 edge-agent/outbox.sqlite3
 edge-agent/metrics-outbox.sqlite3
 edge-agent/*.sqlite3
 edge-agent/event-media/
+edge-agent/frames/
 
 # Package managers
 package-lock.json.*

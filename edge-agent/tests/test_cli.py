@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 from io import StringIO
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from visionguard_edge.cli import (
     main,
 )
 from visionguard_edge.client import PairingResult
+from visionguard_edge.credentials import CameraCredentialInput, CameraCredentialStatus
 from visionguard_edge.identity import DeviceIdentity
 
 
@@ -199,3 +201,52 @@ def test_simulated_metric_payloads_are_deterministic_and_aggregate_only() -> Non
 def test_media_content_type_validation() -> None:
     assert _content_type(media_type="snapshot", path=Path("a.jpg")) == "image/jpeg"
     assert _content_type(media_type="clip", path=Path("a.mp4")) == "video/mp4"
+
+
+def test_camera_credentials_set_uses_hidden_secret_and_prints_safe_status(
+    capsys: CaptureFixture[str], monkeypatch: MonkeyPatch
+) -> None:
+    camera_id = "11111111-1111-1111-1111-111111111111"
+    captured: dict[str, str] = {}
+
+    class FakeCredentialStore:
+        def set(self, credential: CameraCredentialInput) -> CameraCredentialStatus:
+            captured["host"] = credential.host
+            password = credential.password
+            assert password is not None
+            captured["password"] = password.get_secret_value()
+            return CameraCredentialStatus(
+                camera_id=uuid.UUID(camera_id),
+                configured=True,
+                version=1,
+                updated_at=1.0,
+            )
+
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "visionguard-edge",
+            "camera-credentials",
+            "set",
+            "--camera-id",
+            camera_id,
+            "--url",
+            "rtsp://camera.local/stream",
+        ],
+    )
+    monkeypatch.setattr("builtins.input", lambda _prompt: "operator")
+    monkeypatch.setattr("getpass.getpass", lambda _prompt: "private-password")
+    monkeypatch.setattr(
+        "visionguard_edge.cli._credential_store",
+        lambda _settings: FakeCredentialStore(),
+    )
+
+    exit_code = main()
+
+    output = capsys.readouterr().out
+    assert exit_code == 0
+    assert captured == {"host": "camera.local", "password": "private-password"}
+    assert "camera.local" not in output
+    assert "operator" not in output
+    assert "private-password" not in output
+    assert json.loads(output)["configured"] is True

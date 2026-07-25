@@ -6,7 +6,7 @@ VisionGuard AI is a modular-monolith school safety platform with a Next.js web f
 
 - `frontend/`: Next.js App Router application with public login/signup, invitation acceptance, protected operations routes, backend-cookie session integration, CSRF-aware API calls, and authenticated WebSocket resync.
 - `backend/`: FastAPI service with health/readiness, owner registration, staff auth, Edge pairing, camera metadata, normalized zone, Edge config, camera-health, simulated event ingestion, media upload coordination, incident review APIs, alert-rule APIs, notification APIs, anonymous metrics APIs, Resend webhook handling, and authenticated event/notification/metric WebSockets.
-- `edge-agent/`: separate Python package for secure device pairing, local credential storage, authenticated heartbeats, safe configuration sync, simulated event submission, simulated aggregate metrics, and durable offline queue retry. It contains no RTSP or AI integration yet.
+- `edge-agent/`: separate Python package for secure device pairing, encrypted local camera credentials, Edge-only RTSP stream-health ingestion, authenticated heartbeats, safe configuration sync, simulated event submission, simulated aggregate metrics, and durable offline queue retry. It contains no AI integration yet.
 - `infrastructure/`: deployment and infrastructure notes for the current phase.
 - `docker-compose.yml`: local development stack for PostgreSQL, Redis, MinIO, backend, and frontend.
 
@@ -60,6 +60,10 @@ make setup
 - `uv run --directory edge-agent visionguard-edge heartbeat --once`
 - `uv run --directory edge-agent visionguard-edge sync-config`
 - `uv run --directory edge-agent visionguard-edge cameras`
+- `uv run --directory edge-agent visionguard-edge camera-credentials list`
+- `uv run --directory edge-agent visionguard-edge camera-test --camera-id <camera-id>`
+- `uv run --directory edge-agent visionguard-edge streams`
+- `uv run --directory edge-agent visionguard-edge doctor`
 - `uv run --directory edge-agent visionguard-edge simulate-event --event-type intrusion`
 - `uv run --directory edge-agent visionguard-edge event-queue`
 - `uv run --directory edge-agent visionguard-edge flush-events`
@@ -120,3 +124,4 @@ make setup
 - Alert rules, durable notification evaluation, in-app notifications, email delivery, cooldown, and Resend webhook behavior are documented in [`docs/ALERTS_NOTIFICATIONS.md`](docs/ALERTS_NOTIFICATIONS.md).
 - Anonymous occupancy, entry, and exit metrics are documented in [`docs/CAMPUS_METRICS.md`](docs/CAMPUS_METRICS.md).
 - Frontend/backend integration is documented in [`docs/FRONTEND_INTEGRATION.md`](docs/FRONTEND_INTEGRATION.md).
+- Secure Edge-only RTSP ingestion and local camera credentials are documented in [`docs/EDGE_RTSP.md`](docs/EDGE_RTSP.md).
