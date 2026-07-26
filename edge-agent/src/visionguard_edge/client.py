@@ -92,6 +92,15 @@ class MetricsIngestResult(BaseModel):
     results: list[dict[str, Any]] = Field(default_factory=list)
 
 
+class ModelPerformanceResult(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: str
+    source_report_id: str
+    model_id: str
+    assignment_id: str | None = None
+
+
 @dataclass(slots=True)
 class EdgeApiClient:
     base_url: str
@@ -137,6 +146,8 @@ class EdgeApiClient:
         platform: str,
         hostname: str,
         uptime_seconds: int,
+        queue_depth: int = 0,
+        health_status: str = "healthy",
     ) -> HeartbeatResult:
         payload = self._request(
             "POST",
@@ -147,8 +158,8 @@ class EdgeApiClient:
                 "platform": platform,
                 "hostname": hostname,
                 "uptime_seconds": uptime_seconds,
-                "queue_depth": 0,
-                "health_status": "healthy",
+                "queue_depth": queue_depth,
+                "health_status": health_status,
             },
         )
         try:
@@ -199,6 +210,24 @@ class EdgeApiClient:
             return EventIngestResult.model_validate(response["data"])
         except (KeyError, ValidationError) as exc:
             raise EdgeRequestError("The event ingestion response was invalid.") from exc
+
+    def ingest_demo_event(
+        self,
+        identity: DeviceIdentity,
+        *,
+        demo_session_id: str,
+        payload: dict[str, Any],
+    ) -> EventIngestResult:
+        response = self._request(
+            "POST",
+            f"/edge/demo-sessions/{demo_session_id}/events",
+            identity=identity,
+            json=payload,
+        )
+        try:
+            return EventIngestResult.model_validate(response["data"])
+        except (KeyError, ValidationError) as exc:
+            raise EdgeRequestError("The Demo event ingestion response was invalid.") from exc
 
     def create_media_upload(
         self,
@@ -259,6 +288,23 @@ class EdgeApiClient:
             return MetricsIngestResult.model_validate(response["data"])
         except (KeyError, ValidationError) as exc:
             raise EdgeRequestError("The metrics ingestion response was invalid.") from exc
+
+    def submit_model_performance(
+        self,
+        identity: DeviceIdentity,
+        *,
+        report: dict[str, Any],
+    ) -> ModelPerformanceResult:
+        response = self._request(
+            "POST",
+            "/edge/model-performance",
+            identity=identity,
+            json=report,
+        )
+        try:
+            return ModelPerformanceResult.model_validate(response["data"])
+        except (KeyError, ValidationError) as exc:
+            raise EdgeRequestError("The model performance response was invalid.") from exc
 
     def upload_media_file(
         self,
@@ -321,8 +367,12 @@ class EdgeApiClient:
     def _safe_error_message(response: httpx.Response) -> str:
         try:
             payload = response.json()
-            message = payload.get("error", {}).get("message")
+            error_data = payload.get("error", {})
+            message = error_data.get("message")
+            details = error_data.get("details")
             if isinstance(message, str) and message:
+                if details:
+                    return f"{message} Details: {details}"
                 return message
         except (ValueError, AttributeError):
             pass

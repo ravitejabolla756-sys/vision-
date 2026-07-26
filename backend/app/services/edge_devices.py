@@ -21,7 +21,7 @@ from app.api.schemas.edge import (
 from app.core.config import Settings
 from app.core.security import generate_opaque_secret, hash_secret, verify_secret
 from app.db.enums import DeviceStatus, PairingStatus
-from app.db.models import EdgeDevice, EdgePairingCode
+from app.db.models import EdgeDevice, EdgeHeartbeatSample, EdgePairingCode
 from app.services.audit import AuditService
 
 
@@ -367,6 +367,16 @@ class EdgeDeviceService:
         device.health_status = payload.health_status
         device.status = (
             DeviceStatus.DEGRADED if payload.health_status == "degraded" else DeviceStatus.ONLINE
+        )
+        self.session.add(
+            EdgeHeartbeatSample(
+                organization_id=device.organization_id,
+                edge_device_id=device.id,
+                received_at=acknowledged_at,
+                uptime_seconds=payload.uptime_seconds,
+                queue_depth=payload.queue_depth,
+                health_status=payload.health_status,
+            )
         )
         self.session.commit()
         return acknowledged_at

@@ -40,6 +40,7 @@ describe("OperationsDashboard", () => {
           created_at: "2026-07-20T00:00:00Z",
           deactivated_at: null,
           edge_device_id: "edge-1",
+          site_id: null,
           enabled: true,
           id: "camera-1",
           last_error_code: null,
@@ -108,6 +109,7 @@ describe("OperationsDashboard", () => {
       staff: [],
       unreadCount: 0,
       zonesByCamera: { "camera-1": [] },
+      healthByCamera: { "camera-1": [] },
     });
   });
 

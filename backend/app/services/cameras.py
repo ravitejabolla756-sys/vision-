@@ -13,11 +13,14 @@ from sqlalchemy.orm import Session, selectinload
 from app.api.errors import ApiError
 from app.api.pagination import CursorPayload, encode_cursor
 from app.api.schemas.camera import (
+    CameraCountingConfigRequest,
+    CameraCountingConfigResponse,
     CameraCreateRequest,
     CameraHealthReportResponse,
     CameraHealthStatus,
     CameraResponse,
     CameraUpdateRequest,
+    CountingLine,
     EdgeCameraHealthBatchRequest,
     EdgeCameraHealthBatchResponse,
     EdgeCameraHealthResult,
@@ -31,8 +34,9 @@ from app.api.schemas.camera import (
 )
 from app.core.config import Settings
 from app.db.enums import CameraStatus, PairingStatus, ZoneType
-from app.db.models import Camera, CameraHealthReport, EdgeDevice, Zone
+from app.db.models import Camera, CameraHealthReport, EdgeDevice, Site, Zone
 from app.services.audit import AuditService
+from app.services.model_registry import ModelRegistryService
 
 
 def utc_now() -> datetime:
@@ -63,9 +67,11 @@ class CameraService:
             organization_id=organization_id,
             edge_device_id=payload.edge_device_id,
         )
+        site = self._get_site(organization_id=organization_id, site_id=payload.site_id)
         camera = Camera(
             organization_id=organization_id,
             edge_device_id=edge_device.id,
+            site_id=site.id if site else None,
             created_by_user_id=actor_user_id,
             name=payload.name,
             location=payload.location_name,
@@ -169,6 +175,10 @@ class CameraService:
         camera = self.get_camera(organization_id=organization_id, camera_id=camera_id)
         old_edge_device_id = camera.edge_device_id
         changed_fields: list[str] = []
+        if "site_id" in payload.model_fields_set:
+            site = self._get_site(organization_id=organization_id, site_id=payload.site_id)
+            camera.site_id = site.id if site else None
+            changed_fields.append("site_id")
         if payload.edge_device_id is not None and payload.edge_device_id != camera.edge_device_id:
             edge_device = self._get_assignable_edge_device(
                 organization_id=organization_id,
@@ -295,8 +305,10 @@ class CameraService:
             name=payload.name,
             zone_type=ZoneType(payload.zone_type),
             normalized_polygon=[point.model_dump() for point in payload.normalized_polygon],
-            intrusion_enabled=False,
-            crowd_enabled=False,
+            intrusion_enabled=payload.zone_type == "restricted",
+            crowd_enabled=payload.zone_type == "crowd",
+            crowd_threshold=payload.crowd_threshold,
+            schedule_config=payload.schedule_config,
             deleted_at=None if payload.enabled else utc_now(),
         )
         self.session.add(zone)
@@ -377,6 +389,12 @@ class CameraService:
         if payload.normalized_polygon is not None:
             zone.normalized_polygon = [point.model_dump() for point in payload.normalized_polygon]
             changed_fields.append("normalized_polygon")
+        if payload.crowd_threshold is not None:
+            zone.crowd_threshold = payload.crowd_threshold
+            changed_fields.append("crowd_threshold")
+        if payload.schedule_config is not None:
+            zone.schedule_config = payload.schedule_config
+            changed_fields.append("schedule_config")
         if payload.enabled is False:
             zone.deleted_at = utc_now()
             changed_fields.append("enabled")
@@ -424,6 +442,82 @@ class CameraService:
         )
         self.session.commit()
         return zone
+
+    def counting_config(
+        self, *, organization_id: uuid.UUID, camera_id: uuid.UUID
+    ) -> CameraCountingConfigResponse:
+        camera = self.get_camera(organization_id=organization_id, camera_id=camera_id)
+        return self._counting_config_response(camera)
+
+    def update_counting_config(
+        self,
+        *,
+        organization_id: uuid.UUID,
+        actor_user_id: uuid.UUID,
+        camera_id: uuid.UUID,
+        payload: CameraCountingConfigRequest,
+        ip_address: str | None,
+    ) -> CameraCountingConfigResponse:
+        camera = self.get_camera(organization_id=organization_id, camera_id=camera_id)
+        people = [line.model_dump(mode="json") for line in payload.lines if line.target == "people"]
+        vehicles = [
+            line.model_dump(mode="json") for line in payload.lines if line.target == "vehicles"
+        ]
+        camera.people_intelligence_config = {"lines": people} if people else None
+        camera.vehicle_intelligence_config = {"lines": vehicles} if vehicles else None
+        self._bump_config_revision_for_camera(camera)
+        AuditService.record(
+            self.session,
+            organization_id=organization_id,
+            user_id=actor_user_id,
+            actor_type="user",
+            action="camera_counting_config_updated",
+            entity_type="camera",
+            entity_id=camera.id,
+            ip_address=ip_address,
+            metadata={"people_lines": len(people), "vehicle_lines": len(vehicles)},
+        )
+        self.session.commit()
+        return self._counting_config_response(camera)
+
+    @staticmethod
+    def _counting_config_response(camera: Camera) -> CameraCountingConfigResponse:
+        lines: list[CountingLine] = []
+        for config in (camera.people_intelligence_config, camera.vehicle_intelligence_config):
+            if config is None:
+                continue
+            raw_lines = config.get("lines", [])
+            if isinstance(raw_lines, list):
+                lines.extend(CountingLine.model_validate(item) for item in raw_lines)
+        return CameraCountingConfigResponse(camera_id=camera.id, lines=lines)
+
+    @staticmethod
+    def _edge_intelligence_config(config: dict[str, object] | None) -> dict[str, object] | None:
+        if config is None:
+            return None
+        raw_lines = config.get("lines", [])
+        if not isinstance(raw_lines, list):
+            return None
+        edge_lines: list[dict[str, object]] = []
+        for raw in raw_lines:
+            line = CountingLine.model_validate(raw)
+            dx = line.end.x - line.start.x
+            dy = line.end.y - line.start.y
+            length = (dx * dx + dy * dy) ** 0.5
+            sign = -1.0 if line.reverse_direction else 1.0
+            edge_lines.append(
+                {
+                    "id": line.id,
+                    "direction": line.direction,
+                    "start": line.start.model_dump(),
+                    "end": line.end.model_dump(),
+                    "direction_vector": {
+                        "x": sign * (-dy / length),
+                        "y": sign * (dx / length),
+                    },
+                }
+            )
+        return {"lines": edge_lines}
 
     def health_history(
         self, *, organization_id: uuid.UUID, camera_id: uuid.UUID
@@ -585,6 +679,7 @@ class CameraService:
             id=camera.id,
             organization_id=camera.organization_id,
             edge_device_id=camera.edge_device_id,
+            site_id=camera.site_id,
             name=camera.name,
             location_name=camera.location_name or camera.location,
             manufacturer=camera.manufacturer,
@@ -612,6 +707,8 @@ class CameraService:
             zone_type=zone.zone_type.value,
             normalized_polygon=zone.normalized_polygon,
             enabled=zone.deleted_at is None,
+            crowd_threshold=zone.crowd_threshold,
+            schedule_config=zone.schedule_config,
             created_at=zone.created_at,
             updated_at=zone.updated_at,
             deactivated_at=zone.deleted_at,
@@ -641,10 +738,14 @@ class CameraService:
                 name=zone.name,
                 zone_type=cast("ZoneKind", zone.zone_type.value),
                 normalized_polygon=zone.normalized_polygon,
+                crowd_threshold=zone.crowd_threshold,
+                schedule_config=zone.schedule_config,
             )
             for zone in camera.zones
             if zone.deleted_at is None
         ]
+        registry = ModelRegistryService(session=self.session)
+        assignments = registry.effective_assignments(camera)
         return EdgeConfigCamera(
             id=camera.id,
             name=camera.name,
@@ -652,9 +753,26 @@ class CameraService:
             manufacturer=camera.manufacturer,
             model=camera.model,
             serial_fingerprint=camera.serial_fingerprint,
+            people_intelligence=self._edge_intelligence_config(camera.people_intelligence_config),
+            vehicle_intelligence=self._edge_intelligence_config(camera.vehicle_intelligence_config),
             status=cast("CameraHealthStatus", self.effective_camera_status(camera)),
             zones=zones,
+            model_assignments=[registry.edge_assignment_response(item) for item in assignments],
         )
+
+    def _get_site(self, *, organization_id: uuid.UUID, site_id: uuid.UUID | None) -> Site | None:
+        if site_id is None:
+            return None
+        site = self.session.scalar(
+            select(Site).where(Site.id == site_id, Site.organization_id == organization_id)
+        )
+        if site is None:
+            raise ApiError(
+                status_code=status.HTTP_404_NOT_FOUND,
+                code="SITE_NOT_FOUND",
+                message="Site was not found.",
+            )
+        return site
 
     def _get_assignable_edge_device(
         self,
@@ -728,8 +846,15 @@ def sanitize_error_summary(value: str | None) -> str | None:
 def sanitize_metadata(value: dict[str, object] | None) -> dict[str, object] | None:
     if value is None:
         return None
+    safe = _sanitize_metadata_mapping(value, depth=0)
+    return safe or None
+
+
+def _sanitize_metadata_mapping(value: dict[str, object], *, depth: int) -> dict[str, object]:
     unsafe_keys = {"url", "rtsp_url", "username", "password", "authorization", "token", "secret"}
     safe: dict[str, object] = {}
+    if depth > 2:
+        return safe
     for key, item in value.items():
         if key.lower() in unsafe_keys:
             continue
@@ -737,4 +862,13 @@ def sanitize_metadata(value: dict[str, object] | None) -> dict[str, object] | No
             safe[key] = sanitize_error_summary(item)
         elif isinstance(item, int | float | bool) or item is None:
             safe[key] = item
-    return safe or None
+        elif isinstance(item, dict):
+            nested = {
+                str(nested_key): nested_value
+                for nested_key, nested_value in item.items()
+                if isinstance(nested_key, str)
+            }
+            sanitized = _sanitize_metadata_mapping(nested, depth=depth + 1)
+            if sanitized:
+                safe[key] = sanitized
+    return safe

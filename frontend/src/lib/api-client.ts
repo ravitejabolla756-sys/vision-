@@ -73,6 +73,18 @@ export class ApiClient {
     };
   }
 
+  async put<T>(
+    path: string,
+    body: unknown,
+    options?: RequestOptions,
+  ): Promise<T> {
+    return this.request<T>(
+      path,
+      { method: "PUT", body: JSON.stringify(body) },
+      options,
+    );
+  }
+
   async get<T>(path: string, options?: RequestOptions): Promise<T> {
     return this.request<T>(path, { method: "GET" }, options);
   }

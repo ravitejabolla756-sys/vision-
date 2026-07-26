@@ -83,6 +83,7 @@ class FFmpegStreamReader:
         self.frame_size = 0
         self.width = 0
         self.height = 0
+        self.process_leak_count = 0
 
     def probe(self, credential: CameraCredentialSecret) -> ProbeResult:
         url = build_rtsp_url(credential)
@@ -142,6 +143,8 @@ class FFmpegStreamReader:
             "error",
             "-rtsp_transport",
             credential.transport,
+            "-rw_timeout",
+            str(int(self.read_timeout_seconds * 1_000_000)),
             "-i",
             url,
             "-an",
@@ -158,7 +161,7 @@ class FFmpegStreamReader:
                 args,
                 shell=False,
                 stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
             )
         except OSError as exc:
             raise StreamReaderError("process_unavailable") from exc
@@ -196,17 +199,35 @@ class FFmpegStreamReader:
 
     def stop(self) -> None:
         process = self.process
-        self.process = None
         if process is None:
             return
-        if process.poll() is None:
-            process.terminate()
-            try:
-                process.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=3)
-        self._drain(process)
+        leaked = False
+        try:
+            if process.poll() is None:
+                try:
+                    process.terminate()
+                    process.wait(timeout=3)
+                except (OSError, subprocess.TimeoutExpired):
+                    try:
+                        process.kill()
+                        process.wait(timeout=3)
+                    except (OSError, subprocess.TimeoutExpired):
+                        leaked = True
+        except OSError:
+            leaked = True
+        finally:
+            self._drain(process)
+            self.process = None
+            if leaked:
+                self.process_leak_count += 1
+
+    @property
+    def process_id(self) -> int | None:
+        process = self.process
+        return None if process is None or process.poll() is not None else process.pid
+
+    def process_running(self) -> bool:
+        return self.process_id is not None
 
     def _consume_stderr(self) -> None:
         if self.process is not None:
@@ -217,7 +238,7 @@ class FFmpegStreamReader:
         for stream in (process.stdout, process.stderr):
             if stream is not None:
                 try:
-                    stream.read(4096)
+                    stream.close()
                 except OSError:
                     pass
 

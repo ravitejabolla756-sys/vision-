@@ -3,11 +3,17 @@ import type { SessionResponse } from "@/types/auth";
 import type {
   AlertRule,
   Camera,
+  CameraCountingConfig,
+  CountingLine,
   CameraHealthHistory,
   DashboardData,
   EdgeCredentialRotation,
   EdgeDevice,
   EventStatus,
+  EventFeedback,
+  EventFeedbackCategory,
+  ModelDashboard,
+  ModelDeploymentAssignment,
   EventType,
   Invitation,
   MediaAccess,
@@ -20,6 +26,7 @@ import type {
   PairingCode,
   PairingCodeCreated,
   PolygonPoint,
+  CopilotSummaryData,
   SafetyEvent,
   StaffMember,
   Zone,
@@ -146,6 +153,22 @@ export async function loadDashboardData(
         ] as const,
     ),
   );
+  const healthByCameraEntries = await Promise.all(
+    cameras.map(
+      async (camera) =>
+        [
+          camera.id,
+          (
+            await apiClient
+              .get<CameraHealthHistory>(
+                `/api/v1/cameras/${camera.id}/health`,
+                options,
+              )
+              .catch(() => ({ camera, reports: [] }))
+          ).reports,
+        ] as const,
+    ),
+  );
 
   return {
     organization,
@@ -155,6 +178,7 @@ export async function loadDashboardData(
     pairingCodes: pairingCodesResult,
     cameras,
     zonesByCamera: Object.fromEntries(zonesByCameraEntries),
+    healthByCamera: Object.fromEntries(healthByCameraEntries),
     events,
     alertRules,
     notifications,
@@ -250,6 +274,7 @@ export const visionguardApi = {
     ),
   createCamera: (body: {
     edge_device_id: string;
+    site_id?: string;
     name: string;
     location_name?: string;
     manufacturer?: string;
@@ -266,6 +291,16 @@ export const visionguardApi = {
     apiClient.post<Camera>(`/api/v1/cameras/${id}/reactivate`, undefined, {
       csrf: true,
     }),
+  cameraCountingConfig: (id: string) =>
+    apiClient.get<CameraCountingConfig>(
+      `/api/v1/cameras/${id}/counting-config`,
+    ),
+  updateCameraCountingConfig: (id: string, lines: CountingLine[]) =>
+    apiClient.put<CameraCountingConfig>(
+      `/api/v1/cameras/${id}/counting-config`,
+      { lines },
+      { csrf: true },
+    ),
   cameraHealth: (id: string) =>
     apiClient.get<CameraHealthHistory>(`/api/v1/cameras/${id}/health`),
   createZone: (
@@ -336,4 +371,25 @@ export const visionguardApi = {
       undefined,
       { csrf: true },
     ),
+  generateCopilotSummary: (eventId: string, forceRegenerate = false) =>
+    apiClient.post<CopilotSummaryData>(
+      `/api/v1/events/${eventId}/copilot-summary`,
+      { force_regenerate: forceRegenerate },
+      { csrf: true },
+    ),
+  modelDashboard: (options?: RequestOptions) =>
+    apiClient.get<ModelDashboard>("/api/v1/model-registry/dashboard", options),
+  rollbackModelAssignment: (assignmentId: string) =>
+    apiClient.post<ModelDeploymentAssignment>(
+      `/api/v1/model-registry/assignments/${assignmentId}/rollback`,
+      undefined,
+      { csrf: true },
+    ),
+  recordEventFeedback: (
+    eventId: string,
+    body: { category: EventFeedbackCategory },
+  ) =>
+    apiClient.post<EventFeedback>(`/api/v1/events/${eventId}/feedback`, body, {
+      csrf: true,
+    }),
 };

@@ -39,6 +39,18 @@ export async function SiteNav() {
               </Link>
               <Link
                 className="rounded-md px-3 py-2 text-sm font-medium text-steel hover:bg-slate-100 hover:text-ink focus:outline-none focus:ring-2 focus:ring-signal"
+                href="/pilot"
+              >
+                Pilot
+              </Link>
+              <Link
+                className="rounded-md px-3 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-50 focus:outline-none focus:ring-2 focus:ring-violet-500"
+                href="/demo"
+              >
+                Demo
+              </Link>
+              <Link
+                className="rounded-md px-3 py-2 text-sm font-medium text-steel hover:bg-slate-100 hover:text-ink focus:outline-none focus:ring-2 focus:ring-signal"
                 href="/events"
               >
                 Events
@@ -54,6 +66,12 @@ export async function SiteNav() {
                 href="/edge-devices"
               >
                 Edge
+              </Link>
+              <Link
+                className="rounded-md px-3 py-2 text-sm font-medium text-steel hover:bg-slate-100 hover:text-ink focus:outline-none focus:ring-2 focus:ring-signal"
+                href="/models"
+              >
+                Models
               </Link>
               <Link
                 className="rounded-md px-3 py-2 text-sm font-medium text-steel hover:bg-slate-100 hover:text-ink focus:outline-none focus:ring-2 focus:ring-signal"

@@ -3,6 +3,8 @@
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 
+import { CameraLiveWorkspace } from "@/components/camera-live-workspace";
+import { EventFeedbackControls } from "@/components/event-feedback-controls";
 import { RealtimeClient } from "@/lib/realtime-client";
 import { loadDashboardData, visionguardApi } from "@/lib/visionguard-api";
 import type { SessionUser } from "@/types/auth";
@@ -17,6 +19,7 @@ import type {
   SafetyEvent,
   StaffMember,
   Zone,
+  CopilotSummaryData,
 } from "@/types/domain";
 
 export type OperationsView =
@@ -39,6 +42,7 @@ const emptyData: DashboardData = {
   cameras: [],
   zonesByCamera: {},
   events: [],
+  healthByCamera: {},
   alertRules: [],
   notifications: [],
   unreadCount: 0,
@@ -69,6 +73,48 @@ function statusCount<T extends string>(
 
 function safeMessage(error: unknown, fallback = "The request failed."): string {
   return error instanceof Error ? error.message : fallback;
+}
+function metadataNumber(
+  metadata: Record<string, unknown> | null | undefined,
+  key: string,
+): number | null {
+  const value = metadata?.[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function metadataRecord(
+  metadata: Record<string, unknown> | null | undefined,
+  key: string,
+): Record<string, unknown> | null {
+  const value = metadata?.[key];
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  return value as Record<string, unknown>;
+}
+
+function formatCounts(value: Record<string, unknown> | null): string {
+  if (!value) {
+    return "Not reported";
+  }
+  const parts = Object.entries(value).flatMap(([label, count]) => {
+    if (typeof count === "number" && count > 0) {
+      return [`${label.replace("_", " ")}: ${count}`];
+    }
+    if (count && typeof count === "object" && !Array.isArray(count)) {
+      return Object.entries(count as Record<string, unknown>)
+        .filter(
+          ([, nestedCount]) =>
+            typeof nestedCount === "number" && nestedCount > 0,
+        )
+        .map(
+          ([nestedLabel, nestedCount]) =>
+            `${label.replace("_", " ")} ${nestedLabel.replace("_", " ")}: ${nestedCount}`,
+        );
+    }
+    return [];
+  });
+  return parts.length > 0 ? parts.join(", ") : "0";
 }
 
 export function OperationsDashboard({
@@ -289,7 +335,7 @@ function Overview({ data }: { data: DashboardData }) {
         <EventList events={data.events.slice(0, 5)} />
       </Panel>
       <Panel
-        title="Anonymous campus metrics"
+        title="Anonymous operational metrics"
         description="Counts only, no identity or attendance."
       >
         <MetricsSummary data={data} />
@@ -448,7 +494,7 @@ function AlertRules({ data, role, runAction }: ViewProps) {
   return (
     <Panel
       title="Alert rules"
-      description="Supported event types are person, intrusion, boundary crossing, and crowd. Channels are in-app and email only."
+      description="Supported People Intelligence events are person, intrusion, boundary crossing, crowd, and loitering. Channels are in-app and email only."
     >
       {canManage(role) && firstRecipient ? (
         <ActionButton
@@ -528,46 +574,125 @@ function Notifications({
 
 function Metrics({ data }: { data: DashboardData }) {
   const sources = data.metricsCurrent?.sources ?? [];
+  const vehicleRows = data.cameras.map((camera) => {
+    const latest = data.healthByCamera[camera.id]?.[0];
+    const metadata = latest?.safe_metadata;
+    return {
+      camera,
+      counts: metadataRecord(metadata, "vehicle_visible_by_class"),
+      current: metadataNumber(metadata, "vehicles_currently_visible"),
+      directions: metadataRecord(metadata, "vehicle_counts_by_class_direction"),
+      modelVersion:
+        typeof metadata?.vehicle_model_version === "string"
+          ? metadata.vehicle_model_version
+          : "Not reported",
+      observedAt: metadataNumber(metadata, "vehicle_observed_at"),
+      occupancy: metadataNumber(metadata, "estimated_parked_occupancy"),
+    };
+  });
   return (
     <Panel
-      title="Anonymous campus metrics"
-      description="Anonymous occupancy, entry, and exit counts only. No named attendance or identity inference."
+      title="People and vehicle intelligence metrics"
+      description="Anonymous counts, track totals, entries, exits, vehicle classes, and estimated occupancy. No named attendance, licence plates, or identity inference."
     >
       <MetricsSummary data={data} />
       <div className="mt-5 overflow-x-auto">
         <table className="min-w-full text-left text-sm">
           <thead>
             <tr className="border-b">
-              <th className="py-2">Source</th>
-              <th>Occupancy</th>
-              <th>Entries today</th>
-              <th>Exits today</th>
-              <th>State</th>
+              <th className="py-2">Camera / zone</th>
+              <th>Current visible occupancy</th>
+              <th>Active anonymous tracks</th>
+              <th>Entries</th>
+              <th>Exits</th>
+              <th>Estimated occupancy</th>
+              <th>Crowd threshold</th>
+              <th>Data freshness</th>
+              <th>Model version</th>
             </tr>
           </thead>
           <tbody>
-            {sources.map((source) => (
-              <tr
-                key={`${source.camera_id}-${source.zone_id ?? "camera"}`}
-                className="border-b"
-              >
-                <td className="py-2">{source.camera_id.slice(0, 8)}</td>
-                <td>{source.occupancy ?? "No bucket"}</td>
-                <td>{source.entries_today}</td>
-                <td>{source.exits_today}</td>
-                <td>{source.occupancy_stale ? "stale" : "current"}</td>
-              </tr>
-            ))}
+            {sources.map((source) => {
+              const camera = data.cameras.find(
+                (item) => item.id === source.camera_id,
+              );
+              const zone = source.zone_id
+                ? data.zonesByCamera[source.camera_id]?.find(
+                    (item) => item.id === source.zone_id,
+                  )
+                : null;
+              const estimated = Math.max(
+                0,
+                source.entries_today - source.exits_today,
+              );
+              return (
+                <tr
+                  key={`${source.camera_id}-${source.zone_id ?? "camera"}`}
+                  className="border-b"
+                >
+                  <td className="py-2">
+                    {camera?.name ?? source.camera_id.slice(0, 8)}
+                    {zone ? ` / ${zone.name}` : " / full frame"}
+                  </td>
+                  <td>{source.occupancy ?? "No visible bucket"}</td>
+                  <td>{source.occupancy ?? "Not reported"}</td>
+                  <td>{source.entries_today}</td>
+                  <td>{source.exits_today}</td>
+                  <td>{estimated}</td>
+                  <td>{zone?.crowd_threshold ?? "Not configured"}</td>
+                  <td>{source.occupancy_stale ? "stale" : "current"}</td>
+                  <td>not reported</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
         {sources.length === 0 ? (
           <EmptyState message="No Edge metrics have been ingested." />
         ) : null}
       </div>
+
+      <div className="mt-8 overflow-x-auto">
+        <h3 className="text-base font-semibold text-ink">
+          Vehicle intelligence
+        </h3>
+        <table className="mt-3 min-w-full text-left text-sm">
+          <thead>
+            <tr className="border-b">
+              <th className="py-2">Camera</th>
+              <th>Vehicles currently visible</th>
+              <th>Visible by class</th>
+              <th>Direction counts</th>
+              <th>Estimated parked occupancy</th>
+              <th>Model version</th>
+              <th>Data timestamp</th>
+            </tr>
+          </thead>
+          <tbody>
+            {vehicleRows.map((row) => (
+              <tr key={row.camera.id} className="border-b">
+                <td className="py-2">{row.camera.name}</td>
+                <td>{row.current ?? "Not reported"}</td>
+                <td>{formatCounts(row.counts)}</td>
+                <td>{formatCounts(row.directions)}</td>
+                <td>{row.occupancy ?? "Not estimated"}</td>
+                <td>{row.modelVersion}</td>
+                <td>
+                  {row.observedAt
+                    ? dateTime(new Date(row.observedAt * 1000).toISOString())
+                    : "Not reported"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {vehicleRows.length === 0 ? (
+          <EmptyState message="No vehicle camera metadata has been reported." />
+        ) : null}
+      </div>
     </Panel>
   );
 }
-
 function Organization({ data, role, runAction }: ViewProps) {
   const [name, setName] = useState(data.organization?.name ?? "");
   useEffect(
@@ -650,6 +775,159 @@ function MetricCard({
   );
 }
 
+function EventCopilotSummary({ eventId }: { eventId: string }) {
+  const [summary, setSummary] = useState<CopilotSummaryData | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState<
+    "idle" | "success" | "unavailable" | "error"
+  >("idle");
+  const [errorMessage, setErrorMessage] = useState("");
+
+  const handleGenerate = async (force = false) => {
+    setLoading(true);
+    setStatus("idle");
+    setErrorMessage("");
+    try {
+      const response = await visionguardApi.generateCopilotSummary(
+        eventId,
+        force,
+      );
+      setSummary(response);
+      setStatus("success");
+    } catch (err: any) {
+      if (err?.code === "COPILOT_UNAVAILABLE" || err?.status === 503) {
+        setStatus("unavailable");
+      } else {
+        setStatus("error");
+        setErrorMessage(err?.message || "Failed to generate AI summary.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="mt-3 border-t border-slate-100 pt-3">
+      {status === "idle" && !loading ? (
+        <button
+          onClick={() => handleGenerate(false)}
+          className="text-sky-850 rounded-md bg-sky-50 px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-sky-100"
+          type="button"
+        >
+          Generate AI Summary
+        </button>
+      ) : null}
+
+      {loading ? (
+        <div className="flex items-center gap-2 text-xs text-steel">
+          <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-sky-600 border-t-transparent"></span>
+          Analyzing safety event...
+        </div>
+      ) : null}
+
+      {status === "unavailable" ? (
+        <div className="rounded-md border border-amber-100 bg-amber-50 p-2.5 text-xs text-amber-800">
+          AI Copilot provider is currently offline or unavailable. Please try
+          again later.
+        </div>
+      ) : null}
+
+      {status === "error" ? (
+        <div className="flex flex-col gap-1.5 rounded-md border border-red-100 bg-red-50 p-2.5 text-xs text-red-700">
+          <span>Failed to generate AI summary: {errorMessage}</span>
+          <button
+            onClick={() => handleGenerate(true)}
+            className="text-left font-semibold text-red-800 underline transition-colors hover:text-red-900"
+            type="button"
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
+
+      {status === "success" && summary ? (
+        <div className="flex flex-col gap-3 rounded-md border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-800">
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-slate-700">
+              AI Safety Summary
+            </span>
+            <span
+              className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase text-white ${
+                summary.severity === "critical" || summary.severity === "high"
+                  ? "bg-red-500"
+                  : summary.severity === "medium"
+                    ? "bg-amber-500"
+                    : "bg-sky-600"
+              }`}
+            >
+              {summary.severity} severity
+            </span>
+          </div>
+
+          <p className="text-sm font-medium leading-relaxed text-slate-900">
+            {summary.summary}
+          </p>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <span className="mb-1 block font-semibold text-slate-600">
+                Trigger Explanation
+              </span>
+              <ul className="flex list-inside list-disc flex-col gap-0.5 pl-1 text-steel">
+                {summary.trigger_explanation.map((item, idx) => (
+                  <li key={idx}>{item}</li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <span className="mb-1 block font-semibold text-slate-600">
+                Recommended Actions
+              </span>
+              <ul className="flex list-inside list-disc flex-col gap-0.5 pl-1 text-steel">
+                {summary.recommended_actions.map((item, idx) => (
+                  <li key={idx}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          <div className="grid gap-3 border-t border-slate-200 pt-3 sm:grid-cols-2">
+            <div>
+              <span className="mb-1 block font-semibold text-slate-600">
+                Limitations
+              </span>
+              <ul className="flex list-inside list-disc flex-col gap-0.5 pl-1 text-steel">
+                {summary.limitations.map((item, idx) => (
+                  <li key={idx}>{item}</li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <span className="mb-1 block font-semibold text-slate-600">
+                Confidence Note
+              </span>
+              <p className="italic leading-normal text-steel">
+                {summary.confidence_note}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-1 flex items-center justify-between border-t border-slate-200 pt-2 text-[10px] text-steel">
+            <span>AI-generated advisory Ã¢â‚¬â€ verify before acting.</span>
+            <button
+              onClick={() => handleGenerate(true)}
+              className="hover:text-sky-850 font-semibold text-sky-700 underline transition-colors"
+              type="button"
+            >
+              Regenerate
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function EventList({
   events,
   actions,
@@ -687,6 +965,7 @@ function EventList({
           {actions ? (
             <div className="mt-3 flex flex-wrap gap-2">{actions(event)}</div>
           ) : null}
+          <EventCopilotSummary eventId={event.id} />
         </article>
       ))}
     </div>
@@ -743,6 +1022,7 @@ function EventActions({
         }
         title={unauthorized ? "Viewer accounts are read-only." : undefined}
       />
+      <EventFeedbackControls disabled={unauthorized} eventId={event.id} />
     </>
   );
 }
@@ -836,6 +1116,7 @@ function CameraCard({
       <p className="mt-2 text-sm text-steel">
         Assigned Edge: {edge?.display_name ?? camera.edge_device_id.slice(0, 8)}
       </p>
+      <CameraLiveWorkspace camera={camera} canEdit={canManage(role)} />
       <ZoneList
         camera={camera}
         canEdit={canManage(role)}
@@ -1218,7 +1499,7 @@ function MetricsSummary({ data }: { data: DashboardData }) {
   return (
     <div className="mt-4 grid gap-3 sm:grid-cols-3">
       <MetricCard
-        label="Avg occupancy"
+        label="Avg visible occupancy"
         value={summary?.occupancy_average ?? 0}
         hint={summary ? "anonymous counts" : "no data"}
       />

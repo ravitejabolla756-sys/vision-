@@ -137,6 +137,12 @@ services:
       METRICS_MAX_QUERY_DAYS: ${METRICS_MAX_QUERY_DAYS:-31}
       METRICS_MAX_TIMESERIES_POINTS: ${METRICS_MAX_TIMESERIES_POINTS:-500}
       METRICS_WORKER_POLL_SECONDS: ${METRICS_WORKER_POLL_SECONDS:-60}
+      # AI Copilot — disabled by default; set BACKEND_COPILOT_ENABLED=true to activate
+      BACKEND_COPILOT_ENABLED: ${BACKEND_COPILOT_ENABLED:-false}
+      # For Docker-on-Linux use http://host.docker.internal:11434 if Ollama runs on the host
+      BACKEND_OLLAMA_URL: ${BACKEND_OLLAMA_URL:-http://host.docker.internal:11434}
+      BACKEND_OLLAMA_MODEL: ${BACKEND_OLLAMA_MODEL:-qwen3:4b}
+      BACKEND_OLLAMA_TIMEOUT_SECONDS: ${BACKEND_OLLAMA_TIMEOUT_SECONDS:-10.0}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
       interval: 10s

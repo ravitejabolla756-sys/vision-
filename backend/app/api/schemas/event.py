@@ -9,17 +9,60 @@ from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from app.api.schemas.common import StrictRequestModel
 
-SupportedEventType = Literal["person", "intrusion", "crowd", "boundary_crossing"]
+SupportedEventType = Literal[
+    "person",
+    "intrusion",
+    "crowd",
+    "boundary_crossing",
+    "loitering",
+    "fall",
+    "fire",
+    "smoke",
+    "fight",
+    "vehicle_count",
+    "vehicle_count_threshold",
+    "wrong_direction_candidate",
+    "stopped_vehicle_candidate",
+    "parking_occupancy",
+    "congestion_candidate",
+    "restricted_vehicle_candidate",
+]
 LifecycleStatus = Literal["new", "acknowledged", "resolved", "false_positive"]
 MediaKind = Literal["snapshot", "clip"]
 UploadStatus = Literal["pending", "uploaded", "failed", "expired"]
 
-SUPPORTED_EVENT_TYPES = {"person", "intrusion", "crowd", "boundary_crossing"}
+SUPPORTED_EVENT_TYPES = {
+    "person",
+    "intrusion",
+    "crowd",
+    "boundary_crossing",
+    "loitering",
+    "fall",
+    "fire",
+    "smoke",
+    "fight",
+    "vehicle_count",
+    "vehicle_count_threshold",
+    "wrong_direction_candidate",
+    "stopped_vehicle_candidate",
+    "parking_occupancy",
+    "congestion_candidate",
+    "restricted_vehicle_candidate",
+}
 SNAPSHOT_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp"}
 CLIP_CONTENT_TYPES = {"video/mp4"}
 FORBIDDEN_METADATA_KEYS = {
     "name",
     "student_name",
+    "student_id",
+    "person_name",
+    "person_id",
+    "employee_name",
+    "employee_id",
+    "visitor_name",
+    "visitor_id",
+    "driver_name",
+    "driver_id",
     "face",
     "face_embedding",
     "facial_embedding",
@@ -48,10 +91,27 @@ class DetectionBox(StrictRequestModel):
 
 
 class EventMetadata(StrictRequestModel):
-    simulated: bool = True
-    source: Literal["edge_simulator"] = "edge_simulator"
+    simulated: bool = False
+    source: Literal["edge_simulator", "edge_detector", "approved_demo_video"] = "edge_detector"
+    detection_pack: str | None = Field(default=None, max_length=80)
+    approved_demo_asset_id: str | None = Field(
+        default=None,
+        max_length=120,
+        pattern=r"^[A-Za-z0-9_.-]+$",
+    )
     detection_boxes: list[DetectionBox] = Field(default_factory=list, max_length=20)
     notes: str | None = Field(default=None, max_length=500)
+    vehicle_class: Literal["bicycle", "motorcycle", "car", "bus", "truck"] | None = None
+    vehicle_count: int | None = Field(default=None, ge=0, le=100000)
+    vehicle_counts: dict[str, int] | None = None
+    direction: str | None = Field(default=None, max_length=40)
+    line_id: str | None = Field(default=None, max_length=120)
+    model_id: uuid.UUID | None = None
+    model_assignment_id: uuid.UUID | None = None
+    model_version: str | None = Field(default=None, max_length=120)
+    zone_kind: str | None = Field(default=None, max_length=80)
+    bucket_start: datetime | None = None
+    duration_seconds: float | None = Field(default=None, ge=0.0, le=86400.0)
 
     @model_validator(mode="before")
     @classmethod
@@ -60,6 +120,18 @@ class EventMetadata(StrictRequestModel):
             unsafe = {key for key in value if key.lower() in FORBIDDEN_METADATA_KEYS}
             if unsafe:
                 raise ValueError("event metadata cannot contain identities or credentials")
+        return value
+
+    @field_validator("vehicle_counts")
+    @classmethod
+    def validate_vehicle_counts(cls, value: dict[str, int] | None) -> dict[str, int] | None:
+        if value is None:
+            return None
+        allowed = {"bicycle", "motorcycle", "car", "bus", "truck"}
+        if any(key not in allowed for key in value):
+            raise ValueError("vehicle_counts contains unsupported vehicle class")
+        if any(count < 0 or count > 100000 for count in value.values()):
+            raise ValueError("vehicle_counts must be bounded non-negative counts")
         return value
 
 
@@ -152,6 +224,8 @@ class EventResponse(StrictRequestModel):
     camera_id: uuid.UUID
     zone_id: uuid.UUID | None
     edge_event_id: str
+    data_origin: Literal["live", "demo", "test"]
+    demo_session_id: uuid.UUID | None
     event_type: SupportedEventType
     confidence: float
     status: LifecycleStatus

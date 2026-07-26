@@ -33,6 +33,7 @@ from app.core.config import Settings
 from app.db.enums import (
     CameraStatus,
     EventActionType,
+    EventDataOrigin,
     EventSeverity,
     EventStatus,
     EventType,
@@ -42,6 +43,7 @@ from app.db.enums import (
 )
 from app.db.models import (
     Camera,
+    DemoSession,
     EdgeDevice,
     Event,
     EventAction,
@@ -85,7 +87,11 @@ class EventService:
         self.realtime_publisher = realtime_publisher
 
     def ingest_edge_event(
-        self, *, device: EdgeDevice, payload: EdgeEventIngestRequest
+        self,
+        *,
+        device: EdgeDevice,
+        payload: EdgeEventIngestRequest,
+        demo_session: DemoSession | None = None,
     ) -> EdgeEventIngestResponse:
         existing = self._existing_edge_event(device.id, payload.edge_event_id)
         if existing is not None:
@@ -94,12 +100,25 @@ class EventService:
                 ingestion_status="duplicate",
             )
         camera = self._get_assigned_camera(device=device, camera_id=payload.camera_id)
+        if demo_session is not None and camera.id != demo_session.camera_id:
+            raise ApiError(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                code="DEMO_CAMERA_MISMATCH",
+                message="Demo event camera does not match the approved demo session.",
+            )
         zone = self._get_zone_for_camera(
             organization_id=device.organization_id,
             camera_id=camera.id,
             zone_id=payload.zone_id,
         )
         now = utc_now()
+        data_origin = (
+            EventDataOrigin.DEMO
+            if demo_session is not None
+            else EventDataOrigin.TEST
+            if payload.metadata.simulated
+            else EventDataOrigin.LIVE
+        )
         event = Event(
             organization_id=device.organization_id,
             edge_device_id=device.id,
@@ -108,6 +127,8 @@ class EventService:
             edge_event_id=payload.edge_event_id,
             event_type=EventType(payload.event_type),
             severity=EventSeverity.MEDIUM,
+            data_origin=data_origin,
+            demo_session_id=None if demo_session is None else demo_session.id,
             confidence=payload.confidence,
             status=EventStatus.NEW,
             occurred_at=payload.occurred_at,
@@ -120,14 +141,15 @@ class EventService:
         try:
             self.session.add(event)
             self.session.flush()
-            self.session.add(
-                NotificationEvaluation(
-                    organization_id=device.organization_id,
-                    event_id=event.id,
-                    status=NotificationEvaluationStatus.PENDING,
-                    next_attempt_at=now,
+            if data_origin != EventDataOrigin.DEMO:
+                self.session.add(
+                    NotificationEvaluation(
+                        organization_id=device.organization_id,
+                        event_id=event.id,
+                        status=NotificationEvaluationStatus.PENDING,
+                        next_attempt_at=now,
+                    )
                 )
-            )
             self.session.commit()
         except IntegrityError:
             self.session.rollback()
@@ -157,6 +179,7 @@ class EventService:
         max_confidence: float | None,
     ) -> Page[Event]:
         query = self._event_query(organization_id)
+        query = query.where(Event.data_origin != EventDataOrigin.DEMO)
         if event_type is not None:
             query = query.where(Event.event_type == event_type)
         if lifecycle_status is not None:
@@ -188,7 +211,11 @@ class EventService:
         return self._page(rows, limit)
 
     def get_event(self, *, organization_id: uuid.UUID, event_id: uuid.UUID) -> Event:
-        event = self.session.scalar(self._event_query(organization_id).where(Event.id == event_id))
+        event = self.session.scalar(
+            self._base_event_query().where(
+                Event.organization_id == organization_id, Event.id == event_id
+            )
+        )
         if event is None:
             raise ApiError(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -451,12 +478,14 @@ class EventService:
             edge_event_id=event.edge_event_id,
             event_type=cast(SupportedEventType, event.event_type.value),
             confidence=event.confidence,
+            data_origin=event.data_origin.value,
+            demo_session_id=event.demo_session_id,
             status=cast(LifecycleStatus, event.status.value),
             occurred_at=event.occurred_at,
             edge_detected_at=event.edge_detected_at,
             cloud_received_at=event.cloud_received_at or event.created_at,
             person_count=event.person_count,
-            metadata=event.event_metadata or {"simulated": True, "source": "edge_simulator"},
+            metadata=event.event_metadata or {},
             media=[self.media_response(media) for media in event.media_items],
             actions=[self.action_response(action) for action in event.actions],
             created_at=event.created_at,

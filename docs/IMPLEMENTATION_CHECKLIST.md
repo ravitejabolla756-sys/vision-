@@ -228,3 +228,65 @@ Acceptance criteria:
 - Security checks confirm secrets are not logged.
 - End-to-end event flow works from Edge Agent to dashboard to acknowledgement.
 - Pilot success criteria in `/docs/MVP_SCOPE.md` are met or documented as gaps.
+
+## Phase 14: Post-MVP Model Registry And Controlled Rollouts
+
+Scope:
+
+- Register tenant-scoped safe model metadata without storing weights in PostgreSQL.
+- Enforce evaluated, shadow, canary, approved, deprecated, and revoked release controls.
+- Assign models by organization, site, Edge device, camera, and detection pack.
+- Keep shadow inference outside the live alert path and restrict canaries to explicit cameras.
+- Record anonymous operator feedback, aggregate performance evidence, and immutable audit history.
+
+Acceptance criteria:
+
+- Cross-tenant model, assignment, event feedback, and report access returns not found.
+- Edge configuration resolves camera, Edge, site, and organization precedence deterministically.
+- Shadow assignments cannot create live alerts, and canary assignments cannot target broad scopes.
+- Rollback restores a prior model with complete actor and assignment lineage.
+- Performance views display only recorded measurements and explicitly label missing values.
+- This phase does not enable excluded detectors or automatic model retraining.
+
+
+## Phase 15: Production Multi-Camera Edge Hardening
+
+Scope:
+
+- Define CPU, Intel OpenVINO, NVIDIA CUDA, and future TensorRT/DeepStream hardware profiles.
+- Isolate RTSP capture per camera and add bounded latest-frame inference scheduling.
+- Add provider warm-up/fallback policy, per-model concurrency, and failure isolation.
+- Bound outbox, event media, frame memory, log volume, and delivery batches.
+- Preserve local inference and checkpointed event delivery through cloud outages.
+- Add an explicit real-camera 1/4/8-camera soak-test command and deployment gates.
+
+Acceptance criteria:
+
+- A stalled or failed RTSP stream does not block other camera capture workers.
+- Stale frames and superseded pending frames are dropped and measured.
+- GPU acceleration remains optional and CPU fallback follows explicit policy.
+- Shutdown leaves no FFmpeg or capture-worker leaks.
+- Offline events resume without duplicate event ingestion.
+- Production model loading requires checksum validation.
+- 1/4/8-camera and practical 24-hour reports are recorded on target hardware before production approval.
+- Detector thresholds and temporal rules are not changed solely to improve benchmark numbers.
+
+## Phase 16: Measurable Customer Pilot Operations
+
+Scope:
+
+- Configure one explicit pilot workspace per organization with one site, one Edge Agent, two to five cameras, operators, dates, policies, packs, hardware, and known limitations.
+- Derive privacy-safe usage, response, review, availability, and pack metrics from recorded tenant evidence.
+- Provide a measured dashboard and deterministic JSON/CSV report.
+- Guide organization, site, Edge, camera, local-credential, stream, zone, rule, pack, and first-event onboarding.
+- Isolate checksum-approved local Demo video workflows from all live customer and founder metrics.
+- Provide a disabled-by-default, email-allowlisted founder aggregate.
+
+Acceptance criteria:
+
+- Pilot, camera, operator, heartbeat, missed-event, and Demo rows are tenant-scoped.
+- Date-range validation and live/demo/test separation are deterministic and tested.
+- Missing uptime, processing, latency, and count evidence remains `null`; no metric is invented.
+- Demo media stays bounded, continuous video remains local, and reset cannot change live events.
+- Founder metrics are not linked from customer navigation and unauthorized callers receive not found.
+- A real pilot still requires target-hardware validation, approved footage, notification verification, operator training, and documented escalation contacts.

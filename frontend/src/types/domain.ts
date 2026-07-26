@@ -2,7 +2,23 @@ import type { SessionUser } from "@/types/auth";
 
 export type Role = SessionUser["role"];
 export type StaffStatus = "active" | "invited" | "suspended" | "disabled";
-export type EventType = "person" | "intrusion" | "crowd" | "boundary_crossing";
+export type EventType =
+  | "person"
+  | "intrusion"
+  | "crowd"
+  | "boundary_crossing"
+  | "loitering"
+  | "fall"
+  | "fire"
+  | "smoke"
+  | "fight"
+  | "vehicle_count"
+  | "vehicle_count_threshold"
+  | "wrong_direction_candidate"
+  | "stopped_vehicle_candidate"
+  | "parking_occupancy"
+  | "congestion_candidate"
+  | "restricted_vehicle_candidate";
 export type EventStatus =
   | "new"
   | "active"
@@ -13,7 +29,17 @@ export type EventStatus =
 export type Severity = "low" | "medium" | "high" | "critical";
 export type CameraStatus =
   "pending" | "online" | "degraded" | "offline" | "error" | "disabled";
-export type ZoneType = "restricted" | "crowd" | "entry_exit" | "generic";
+export type ZoneType =
+  | "restricted"
+  | "crowd"
+  | "entry_exit"
+  | "road_lane"
+  | "entry_gate"
+  | "exit_gate"
+  | "parking_zone"
+  | "no_stop"
+  | "restricted_vehicle"
+  | "generic";
 export type MetricType = "occupancy" | "entries" | "exits";
 
 export type Organization = {
@@ -102,6 +128,7 @@ export type Camera = {
   id: string;
   organization_id: string;
   edge_device_id: string;
+  site_id: string | null;
   name: string;
   location_name: string | null;
   manufacturer: string | null;
@@ -122,6 +149,20 @@ export type Camera = {
 
 export type PolygonPoint = { x: number; y: number };
 
+export type CountingLine = {
+  id: string;
+  target: "people" | "vehicles";
+  direction: "entry" | "exit" | "forward" | "reverse";
+  start: PolygonPoint;
+  end: PolygonPoint;
+  reverse_direction: boolean;
+};
+
+export type CameraCountingConfig = {
+  camera_id: string;
+  lines: CountingLine[];
+};
+
 export type Zone = {
   id: string;
   camera_id: string;
@@ -129,6 +170,8 @@ export type Zone = {
   zone_type: ZoneType;
   normalized_polygon: PolygonPoint[];
   enabled: boolean;
+  crowd_threshold: number | null;
+  schedule_config: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
   deactivated_at: string | null;
@@ -182,6 +225,8 @@ export type SafetyEvent = {
   id: string;
   organization_id: string;
   edge_device_id: string;
+  data_origin: "live" | "demo" | "test";
+  demo_session_id: string | null;
   camera_id: string;
   zone_id: string | null;
   edge_event_id: string;
@@ -194,9 +239,12 @@ export type SafetyEvent = {
   person_count: number | null;
   metadata: {
     simulated: boolean;
-    source: "edge_simulator";
+    source: "edge_simulator" | "edge_detector" | "approved_demo_video";
     detection_boxes: unknown[];
     notes: string | null;
+    model_id?: string | null;
+    model_assignment_id?: string | null;
+    model_version?: string | null;
   };
   media: EventMedia[];
   actions: EventAction[];
@@ -335,6 +383,7 @@ export type DashboardData = {
   pairingCodes: PairingCode[];
   cameras: Camera[];
   zonesByCamera: Record<string, Zone[]>;
+  healthByCamera: Record<string, CameraHealthReport[]>;
   events: SafetyEvent[];
   alertRules: AlertRule[];
   notifications: NotificationItem[];
@@ -343,4 +392,136 @@ export type DashboardData = {
   metricsSummary: MetricSummary | null;
   metricsTimeseries: MetricTimeseries | null;
   metricsBreakdown: MetricBreakdown | null;
+};
+
+export type CopilotSummaryData = {
+  summary: string;
+  severity: "informational" | "low" | "medium" | "high" | "critical";
+  requires_human_review: boolean;
+  recommended_actions: string[];
+  trigger_explanation: string[];
+  limitations: string[];
+  confidence_note: string;
+};
+
+export type ModelReleaseStatus =
+  | "draft"
+  | "evaluated"
+  | "shadow"
+  | "canary"
+  | "approved"
+  | "deprecated"
+  | "revoked";
+
+export type ModelAssignmentScope =
+  "organization" | "site" | "edge_device" | "camera";
+export type ModelRolloutMode = "active" | "shadow" | "canary";
+export type ModelPerformanceSource =
+  "evaluation" | "shadow" | "canary" | "production";
+export type EventFeedbackCategory =
+  | "correct"
+  | "false_positive"
+  | "wrong_count"
+  | "missed_context"
+  | "wrong_event_type"
+  | "uncertain"
+  | "poor_media"
+  | "model_failure";
+
+export type ModelRegistryEntry = {
+  id: string;
+  organization_id: string;
+  model_name: string;
+  model_type: string;
+  version: string;
+  sha256: string;
+  runtime: string;
+  input_shape: (number | string)[];
+  output_contract: Record<string, unknown>;
+  supported_classes: string[];
+  license: string;
+  dataset_version: string;
+  evaluation_report_version: string | null;
+  target_hardware: string[];
+  release_status: ModelReleaseStatus;
+  created_by_user_id: string;
+  approved_by_user_id: string | null;
+  approved_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ModelDeploymentAssignment = {
+  id: string;
+  organization_id: string;
+  model_id: string;
+  detection_pack: string;
+  scope: ModelAssignmentScope;
+  rollout_mode: ModelRolloutMode;
+  site_id: string | null;
+  edge_device_id: string | null;
+  camera_id: string | null;
+  assigned_by_user_id: string;
+  is_active: boolean;
+  alerts_enabled: boolean;
+  supersedes_assignment_id: string | null;
+  rollback_of_assignment_id: string | null;
+  deactivated_at: string | null;
+  rolled_back_at: string | null;
+  rolled_back_by_user_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ModelPerformanceReport = {
+  id: string;
+  organization_id: string;
+  source_report_id: string;
+  model_id: string;
+  comparison_model_id: string | null;
+  assignment_id: string | null;
+  camera_id: string | null;
+  edge_device_id: string | null;
+  source: ModelPerformanceSource;
+  window_start: string;
+  window_end: string;
+  labelled_sample_count: number | null;
+  camera_count: number;
+  camera_hours: number | null;
+  precision: number | null;
+  recall: number | null;
+  count_mae: number | null;
+  false_alerts_per_camera_hour: number | null;
+  event_delay_ms: number | null;
+  inference_latency_ms: number | null;
+  hardware: Record<string, unknown>;
+  feedback_distribution: Partial<Record<EventFeedbackCategory, number>> | null;
+  regression_metrics: Record<string, number> | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ModelDashboardItem = {
+  model: ModelRegistryEntry;
+  latest_report: ModelPerformanceReport | null;
+  feedback_distribution: Partial<Record<EventFeedbackCategory, number>>;
+  regressions: Record<string, number> | null;
+  active_camera_count: number;
+};
+
+export type ModelDashboard = {
+  models: ModelDashboardItem[];
+  assignments: ModelDeploymentAssignment[];
+  measured_report_count: number;
+  unmeasured_notice: string;
+};
+
+export type EventFeedback = {
+  id: string;
+  event_id: string;
+  user_id: string;
+  model_id: string | null;
+  assignment_id: string | null;
+  category: EventFeedbackCategory;
+  created_at: string;
 };

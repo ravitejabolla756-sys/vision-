@@ -54,6 +54,17 @@ For every feature task, run the strongest relevant checks available:
 
 Never ignore failing tests. If a check cannot be run, report why.
 
+## Safety & Detector Confidence Rules
+
+- Do not interpret detector confidence as calibrated probability or guaranteed accuracy.
+- Report detector confidence only as a model-generated score.
+- Always require human verification.
+- Example required confidence wording:
+  > “The local detector reported confidence 0.88. This is a model-specific score and does not guarantee real-world accuracy.”
+- Do not expose model reasoning.
+- Do not recommend weakening or automatically changing detection thresholds.
+- Validate the Ollama response using the existing structured-output schema.
+
 ## Completion Report
 
 Every final response must include:

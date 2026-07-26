@@ -5,6 +5,8 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request, status
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
 from app.api.dependencies.auth import AuthContext, get_current_auth, require_csrf, require_roles
 from app.api.dependencies.events import get_event_service
@@ -20,9 +22,13 @@ from app.api.schemas.event import (
     FalsePositiveRequest,
     MediaAccessResponse,
 )
+from app.api.schemas.model_registry import EventFeedbackRequest, EventFeedbackResponse
 from app.core.config import get_settings
 from app.db.enums import EventStatus, EventType, UserRole
+from app.db.session import get_db_session
+from app.services.copilot import CopilotResponse
 from app.services.events import EventService
+from app.services.model_performance import ModelPerformanceService
 
 API_V1_PREFIX = get_settings().api_v1_prefix
 router = APIRouter(prefix=f"{API_V1_PREFIX}/events", tags=["events"])
@@ -136,6 +142,29 @@ def mark_false_positive(
     return success_response(service.event_response(event).model_dump(mode="json"))
 
 
+@router.post(
+    "/{event_id}/feedback",
+    response_model=SuccessEnvelope[EventFeedbackResponse],
+)
+def record_event_feedback(
+    event_id: uuid.UUID,
+    payload: EventFeedbackRequest,
+    request: Request,
+    auth: Annotated[AuthContext, Depends(STAFF_ACTION_DEPENDENCY)],
+    _csrf: Annotated[None, Depends(require_csrf)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> dict[str, Any]:
+    service = ModelPerformanceService(session=session)
+    feedback = service.record_feedback(
+        organization_id=auth.organization_id,
+        user_id=auth.user.id,
+        event_id=event_id,
+        payload=payload,
+        ip_address=client_ip(request),
+    )
+    return success_response(service.feedback_response(feedback).model_dump(mode="json"))
+
+
 @router.get(
     "/{event_id}/media/{media_id}/access",
     response_model=SuccessEnvelope[MediaAccessResponse],
@@ -155,3 +184,52 @@ def get_event_media_access(
         ip_address=client_ip(request),
     )
     return success_response(response.model_dump(mode="json"))
+
+
+class CopilotSummaryRequest(BaseModel):
+    force_regenerate: bool = False
+
+
+@router.post(
+    "/{event_id}/copilot-summary",
+    response_model=SuccessEnvelope[CopilotResponse],
+)
+def generate_copilot_summary(
+    event_id: uuid.UUID,
+    payload: CopilotSummaryRequest,
+    auth: Annotated[AuthContext, Depends(STAFF_ACTION_DEPENDENCY)],
+    _csrf: Annotated[None, Depends(require_csrf)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> dict[str, Any]:
+    from app.services.copilot import CopilotService
+
+    settings = get_settings()
+
+    # Guard: copilot is opt-in.  When disabled the platform runs normally and
+    # the endpoint returns a controlled 503 – no Ollama URL or internal detail
+    # is returned to the client.
+    if not settings.copilot_enabled:
+        raise ApiError(
+            status_code=503,
+            code="COPILOT_UNAVAILABLE",
+            message="The AI Copilot is not enabled on this server.",
+        )
+
+    copilot_service = CopilotService(settings=settings)
+    try:
+        summary = copilot_service.generate_event_summary(
+            session,
+            event_id=event_id,
+            organization_id=auth.organization_id,
+            user_id=auth.user.id,
+            force_regenerate=payload.force_regenerate,
+        )
+    except RuntimeError:
+        # Provider is unreachable or failed – do not surface the Ollama URL,
+        # internal host, or stack trace to the frontend.
+        raise ApiError(
+            status_code=503,
+            code="COPILOT_UNAVAILABLE",
+            message="The AI Copilot provider is currently unavailable. Please try again later.",
+        ) from None
+    return success_response(summary.model_dump(mode="json"))

@@ -26,6 +26,7 @@ from app.api.schemas.notifications import (
 from app.core.config import Settings
 from app.db.enums import (
     EventSeverity,
+    EventType,
     NotificationChannel,
     NotificationDeliveryStatus,
     NotificationEvaluationStatus,
@@ -91,6 +92,9 @@ class NotificationService:
         self.realtime_publisher = realtime_publisher
         self.redis_client = redis_client
         self.worker_id = worker_id or f"worker-{uuid.uuid4()}"
+        from app.services.storage import S3ObjectStorage
+
+        self.storage = S3ObjectStorage(settings=settings)
 
     def create_evaluation_for_event(self, event: Event) -> None:
         self.session.add(
@@ -345,7 +349,11 @@ class NotificationService:
         try:
             event = self.session.scalar(
                 select(Event)
-                .options(selectinload(Event.camera), selectinload(Event.zone))
+                .options(
+                    selectinload(Event.camera),
+                    selectinload(Event.zone),
+                    selectinload(Event.media_items),
+                )
                 .where(
                     Event.id == current_job.event_id,
                     Event.organization_id == current_job.organization_id,
@@ -357,6 +365,56 @@ class NotificationService:
                 current_job.completed_at = utc_now()
                 self.session.commit()
                 return
+
+            # If Gemini API key is configured, analyze the snapshot
+            import logging
+
+            notification_logger = logging.getLogger(__name__)
+            if self.settings.gemini_api_key:
+                import urllib.request
+
+                from app.db.enums import MediaType, MediaUploadStatus
+                from app.services.gemini import get_gemini_service
+
+                gemini_service = get_gemini_service(self.settings)
+
+                # Look for an uploaded snapshot
+                snapshot_item = None
+                for media in event.media_items:
+                    if (
+                        media.media_type == MediaType.SNAPSHOT
+                        and media.upload_status == MediaUploadStatus.UPLOADED
+                    ):
+                        snapshot_item = media
+                        break
+
+                if snapshot_item:
+                    try:
+                        presigned_url = self.storage.presigned_get(
+                            key=snapshot_item.storage_key,
+                            expires_in_seconds=300,
+                        )
+                        req = urllib.request.Request(presigned_url)
+                        with urllib.request.urlopen(req, timeout=10.0) as response:
+                            img_bytes = response.read()
+
+                        description = gemini_service.analyze_snapshot(
+                            event_type=event.event_type.value,
+                            image_bytes=img_bytes,
+                            mime_type=snapshot_item.content_type or "image/jpeg",
+                        )
+
+                        # Store in event metadata
+                        if event.event_metadata is None:
+                            event.event_metadata = {}
+                        meta_copy = dict(event.event_metadata)
+                        meta_copy["ai_description"] = description
+                        event.event_metadata = meta_copy
+                        self.session.add(event)
+                        self.session.flush()
+                    except Exception as exc:
+                        notification_logger.error(f"Gemini enrichment failed: {str(exc)}")
+
             for rule in self._matching_rules(event):
                 self._create_notifications_for_rule(event=event, rule=rule)
             current_job.status = NotificationEvaluationStatus.COMPLETED
@@ -457,13 +515,39 @@ class NotificationService:
         )
         if existing is not None:
             return existing
+        camera_name = event.camera.name if event.camera is not None else "camera"
+        ai_desc = ""
+        if event.event_metadata and "ai_description" in event.event_metadata:
+            desc_val = event.event_metadata["ai_description"]
+            ai_desc = f": {desc_val}"
+
+        if event.event_type == EventType.FIRE:
+            title_text = "Fire detected"
+            body_text = f"Fire detected at {camera_name}{ai_desc}"
+        elif event.event_type == EventType.FIGHT:
+            title_text = "Possible fight detected"
+            body_text = f"Possible fight detected at {camera_name}{ai_desc}"
+        elif event.event_type == EventType.FALL:
+            title_text = "Possible fall detected"
+            body_text = f"Possible fall detected at {camera_name}{ai_desc}"
+        elif event.event_type == EventType.INTRUSION:
+            title_text = "Restricted-zone intrusion"
+            body_text = f"Restricted-zone intrusion at {camera_name}{ai_desc}"
+        elif event.event_type == EventType.CROWD:
+            title_text = "Crowd threshold exceeded"
+            body_text = f"Crowd threshold exceeded at {camera_name}{ai_desc}"
+        else:
+            cleaned_val = event.event_type.value.replace("_", " ")
+            title_text = f"VisionGuard {cleaned_val} event"
+            body_text = f"VisionGuard detected an event that requires staff review{ai_desc}."
+
         notification = Notification(
             organization_id=event.organization_id,
             event_id=event.id,
             alert_rule_id=rule.id,
             recipient_user_id=recipient.id,
-            title=f"VisionGuard {event.event_type.value.replace('_', ' ')} event",
-            body="VisionGuard detected an event that requires staff review.",
+            title=title_text,
+            body=body_text,
             severity=event.severity,
             status=NotificationReadStatus.UNREAD,
             idempotency_key=key,

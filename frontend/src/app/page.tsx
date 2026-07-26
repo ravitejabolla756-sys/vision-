@@ -16,7 +16,7 @@ export default async function HomePage() {
         <p className="max-w-2xl text-base leading-7 text-steel">
           The application connects authenticated staff to the backend for camera
           health, Edge devices, events, alert rules, notifications, and
-          anonymous campus metrics.
+          anonymous operational metrics.
         </p>
         <div className="flex flex-wrap gap-3 pt-2">
           <Link

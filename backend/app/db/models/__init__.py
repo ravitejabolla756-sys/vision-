@@ -8,6 +8,14 @@ from app.db.models.event import Event
 from app.db.models.event_action import EventAction
 from app.db.models.event_media import EventMedia
 from app.db.models.metric import MetricBucket, MetricDailyRollup, MetricDirtyDay
+from app.db.models.model_registry import (
+    EventFeedback,
+    ModelDeploymentAssignment,
+    ModelPerformanceReport,
+    ModelRegistryEntry,
+    ModelReleaseTransition,
+    Site,
+)
 from app.db.models.notification import (
     Notification,
     NotificationDelivery,
@@ -16,6 +24,15 @@ from app.db.models.notification import (
     ProviderWebhookEvent,
 )
 from app.db.models.organization import Organization
+from app.db.models.pilot import (
+    DemoSession,
+    EdgeHeartbeatSample,
+    PilotCamera,
+    PilotMissedEventFeedback,
+    PilotOperator,
+    PilotOperatorActivity,
+    PilotWorkspace,
+)
 from app.db.models.refresh_token import RefreshToken
 from app.db.models.staff_invitation import StaffInvitation
 from app.db.models.user import User
@@ -37,11 +54,24 @@ __all__ = [
     "MetricBucket",
     "MetricDailyRollup",
     "MetricDirtyDay",
+    "EventFeedback",
+    "ModelDeploymentAssignment",
+    "ModelPerformanceReport",
+    "ModelRegistryEntry",
+    "ModelReleaseTransition",
+    "Site",
     "Notification",
     "NotificationDelivery",
     "NotificationEvaluation",
     "NotificationSuppression",
     "Organization",
+    "PilotWorkspace",
+    "PilotCamera",
+    "PilotOperator",
+    "PilotOperatorActivity",
+    "PilotMissedEventFeedback",
+    "EdgeHeartbeatSample",
+    "DemoSession",
     "ProviderWebhookEvent",
     "RefreshToken",
     "StaffInvitation",

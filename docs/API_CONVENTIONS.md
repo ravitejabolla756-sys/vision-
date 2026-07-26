@@ -34,8 +34,28 @@ GET    /api/v1/metrics/current
 GET    /api/v1/metrics/summary
 GET    /api/v1/metrics/timeseries
 GET    /api/v1/metrics/breakdown
-```
+GET    /api/v1/model-registry/models
+POST   /api/v1/model-registry/models
+POST   /api/v1/model-registry/models/{model_id}/transitions
+GET    /api/v1/model-registry/assignments
+POST   /api/v1/model-registry/assignments
+POST   /api/v1/model-registry/assignments/{assignment_id}/rollback
+GET    /api/v1/model-registry/dashboard
+POST   /api/v1/edge/model-performance
 
+GET    /api/v1/pilot/workspace
+PUT    /api/v1/pilot/workspace
+GET    /api/v1/pilot/dashboard
+GET    /api/v1/pilot/report
+GET    /api/v1/pilot/report.csv
+GET    /api/v1/pilot/onboarding
+POST   /api/v1/pilot/onboarding/attest
+POST   /api/v1/pilot/missed-event-feedback
+POST   /api/v1/pilot/demo-sessions
+GET    /api/v1/pilot/demo
+POST   /api/v1/edge/demo-sessions/{demo_session_id}/events
+GET    /api/v1/internal/founder-metrics
+```
 ## Standard Success Response
 
 Use a consistent envelope for JSON responses:

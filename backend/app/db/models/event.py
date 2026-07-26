@@ -17,7 +17,7 @@ from sqlalchemy import Uuid as SQLUuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.db.enums import EventSeverity, EventStatus, EventType
+from app.db.enums import EventDataOrigin, EventSeverity, EventStatus, EventType
 from app.db.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 from app.db.types import JSON_VARIANT, enum_values
 
@@ -30,6 +30,15 @@ class Event(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ),
         UniqueConstraint("edge_device_id", "edge_event_id", name="uq_events_edge_device_event"),
         CheckConstraint("confidence >= 0 AND confidence <= 1", name="confidence_range"),
+        CheckConstraint(
+            "data_origin IN ('live', 'demo', 'test')",
+            name="event_data_origin",
+        ),
+        CheckConstraint(
+            "(data_origin = 'demo' AND demo_session_id IS NOT NULL) OR "
+            "(data_origin <> 'demo' AND demo_session_id IS NULL)",
+            name="event_demo_origin_session",
+        ),
         Index("ix_events_organization_occurred_at", "organization_id", "occurred_at"),
         Index(
             "ix_events_camera_type_status_occurred_at",
@@ -53,6 +62,15 @@ class Event(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         SQLUuid, ForeignKey("zones.id", ondelete="SET NULL")
     )
     edge_event_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    data_origin: Mapped[EventDataOrigin] = mapped_column(
+        Enum(EventDataOrigin, name="event_data_origin", values_callable=enum_values),
+        default=EventDataOrigin.LIVE,
+        server_default=EventDataOrigin.LIVE.value,
+        nullable=False,
+    )
+    demo_session_id: Mapped[uuid.UUID | None] = mapped_column(
+        SQLUuid, ForeignKey("demo_sessions.id", ondelete="RESTRICT")
+    )
     event_type: Mapped[EventType] = mapped_column(
         Enum(EventType, name="event_type", values_callable=enum_values), nullable=False
     )
@@ -89,6 +107,9 @@ class Event(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     zone = relationship("Zone", back_populates="events")
     media_items = relationship("EventMedia", back_populates="event", cascade="all, delete-orphan")
     actions = relationship("EventAction", back_populates="event", cascade="all, delete-orphan")
+    feedback_items = relationship(
+        "EventFeedback", back_populates="event", cascade="all, delete-orphan"
+    )
     notifications = relationship(
         "Notification", back_populates="event", cascade="all, delete-orphan"
     )

@@ -47,6 +47,12 @@ temp/
 media/
 uploads/
 
+# Local Vision OS test videos
+test videos/
+
+# Local Edge Agent AI models
+edge-agent/models/
+
 # Secrets and certificates
 *.pem
 *.key

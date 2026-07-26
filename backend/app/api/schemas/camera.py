@@ -2,15 +2,29 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from app.api.schemas.common import StrictRequestModel
+from app.api.schemas.model_registry import EdgeModelAssignment
 from app.db.validators import validate_normalized_polygon
 
 CameraHealthStatus = Literal["pending", "online", "degraded", "offline", "error", "disabled"]
-ZoneKind = Literal["restricted", "crowd", "entry_exit", "generic"]
+ZoneKind = Literal[
+    "restricted",
+    "crowd",
+    "entry_exit",
+    "road_lane",
+    "entry_gate",
+    "exit_gate",
+    "parking_zone",
+    "no_stop",
+    "restricted_vehicle",
+    "generic",
+]
+CountingTarget = Literal["people", "vehicles"]
+CountingDirection = Literal["entry", "exit", "forward", "reverse"]
 
 FORBIDDEN_CAMERA_FIELD_NAMES = {
     "organization_id",
@@ -44,6 +58,7 @@ class SafeCameraRequest(StrictRequestModel):
 
 class CameraCreateRequest(SafeCameraRequest):
     edge_device_id: uuid.UUID
+    site_id: uuid.UUID | None = None
     name: str = Field(min_length=1, max_length=255)
     location_name: str | None = Field(default=None, max_length=255)
     manufacturer: str | None = Field(default=None, max_length=100)
@@ -54,6 +69,7 @@ class CameraCreateRequest(SafeCameraRequest):
 
 class CameraUpdateRequest(SafeCameraRequest):
     edge_device_id: uuid.UUID | None = None
+    site_id: uuid.UUID | None = None
     name: str | None = Field(default=None, min_length=1, max_length=255)
     location_name: str | None = Field(default=None, max_length=255)
     manufacturer: str | None = Field(default=None, max_length=100)
@@ -68,6 +84,7 @@ class CameraResponse(StrictRequestModel):
     id: uuid.UUID
     organization_id: uuid.UUID
     edge_device_id: uuid.UUID
+    site_id: uuid.UUID | None
     name: str
     location_name: str | None
     manufacturer: str | None
@@ -90,12 +107,47 @@ class PolygonPoint(StrictRequestModel):
     x: float
     y: float
 
+    @field_validator("x", "y")
+    @classmethod
+    def normalized_coordinate(cls, value: float) -> float:
+        if not 0.0 <= value <= 1.0:
+            raise ValueError("coordinates must be normalized between 0 and 1")
+        return value
+
+
+class CountingLine(StrictRequestModel):
+    id: str = Field(min_length=1, max_length=120, pattern=r"^[A-Za-z0-9_-]+$")
+    target: CountingTarget
+    direction: CountingDirection
+    start: PolygonPoint
+    end: PolygonPoint
+    reverse_direction: bool = False
+
+    @model_validator(mode="after")
+    def validate_line(self) -> CountingLine:
+        if self.start == self.end:
+            raise ValueError("counting line start and end must differ")
+        if self.target == "people" and self.direction not in {"entry", "exit"}:
+            raise ValueError("people lines support entry or exit direction")
+        return self
+
+
+class CameraCountingConfigRequest(StrictRequestModel):
+    lines: list[CountingLine] = Field(max_length=20)
+
+
+class CameraCountingConfigResponse(StrictRequestModel):
+    camera_id: uuid.UUID
+    lines: list[CountingLine]
+
 
 class ZoneCreateRequest(StrictRequestModel):
     name: str = Field(min_length=1, max_length=255)
     zone_type: ZoneKind
     normalized_polygon: list[PolygonPoint] = Field(min_length=3, max_length=20)
     enabled: bool = True
+    crowd_threshold: int | None = Field(default=None, ge=1, le=10000)
+    schedule_config: dict[str, Any] | None = None
 
     @field_validator("normalized_polygon")
     @classmethod
@@ -109,6 +161,8 @@ class ZoneUpdateRequest(StrictRequestModel):
     zone_type: ZoneKind | None = None
     normalized_polygon: list[PolygonPoint] | None = Field(default=None, min_length=3, max_length=20)
     enabled: bool | None = None
+    crowd_threshold: int | None = Field(default=None, ge=1, le=10000)
+    schedule_config: dict[str, Any] | None = None
 
     @field_validator("normalized_polygon")
     @classmethod
@@ -125,6 +179,8 @@ class ZoneResponse(StrictRequestModel):
     zone_type: ZoneKind
     normalized_polygon: list[PolygonPoint]
     enabled: bool
+    crowd_threshold: int | None
+    schedule_config: dict[str, Any] | None
     created_at: datetime
     updated_at: datetime
     deactivated_at: datetime | None
@@ -195,6 +251,8 @@ class EdgeConfigCameraZone(StrictRequestModel):
     name: str
     zone_type: ZoneKind
     normalized_polygon: list[PolygonPoint]
+    crowd_threshold: int | None = None
+    schedule_config: dict[str, Any] | None = None
 
 
 class EdgeConfigCamera(StrictRequestModel):
@@ -206,6 +264,10 @@ class EdgeConfigCamera(StrictRequestModel):
     serial_fingerprint: str | None
     status: CameraHealthStatus
     zones: list[EdgeConfigCameraZone]
+    model_assignments: list[EdgeModelAssignment] = Field(default_factory=list)
+
+    people_intelligence: dict[str, Any] | None = None
+    vehicle_intelligence: dict[str, Any] | None = None
 
 
 class EdgeConfigResponse(StrictRequestModel):

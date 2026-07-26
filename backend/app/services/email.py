@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from typing import Protocol
 
 from app.core.config import Settings
+from app.db.enums import EventType
 from app.db.models import Notification
 
 logger = logging.getLogger(__name__)
@@ -140,22 +141,43 @@ def build_event_email(
     safe_type = html.escape(event.event_type.value.replace("_", " "))
     safe_severity = html.escape(notification.severity.value)
     safe_url = html.escape(event_url, quote=True)
-    subject = f"VisionGuard event requires review: {event.event_type.value}"
+    if event.event_type == EventType.FIRE:
+        msg_text = f"Fire detected at {camera_name}"
+        subject = f"Critical alert: Fire detected at {camera_name}"
+    elif event.event_type == EventType.FIGHT:
+        msg_text = f"Possible fight detected at {camera_name}"
+        subject = f"Security alert: Possible fight detected at {camera_name}"
+    elif event.event_type == EventType.FALL:
+        msg_text = f"Safety alert: Possible fall detected at {camera_name}"
+        subject = f"Safety alert: Possible fall detected at {camera_name}"
+    elif event.event_type == EventType.INTRUSION:
+        msg_text = f"Restricted-zone intrusion at {camera_name}"
+        subject = f"Security alert: Restricted-zone intrusion at {camera_name}"
+    elif event.event_type == EventType.CROWD:
+        msg_text = f"Crowd threshold exceeded at {camera_name}"
+        subject = f"VisionGuard alert: Crowd threshold exceeded at {camera_name}"
+    else:
+        msg_text = "VisionGuard detected an event that requires staff review."
+        subject = f"VisionGuard event requires review: {event.event_type.value}"
+
+    safe_msg = html.escape(msg_text)
+
     text_body = (
         "VISION OS\n\n"
-        "VisionGuard detected an event that requires staff review.\n\n"
+        f"{msg_text}\n\n"
         f"Event type: {event.event_type.value}\n"
         f"Severity: {notification.severity.value}\n"
         f"Camera: {camera_name}\n"
         f"Location: {zone_name or 'Not specified'}\n"
         f"Detected at: {occurred_at}\n"
         f"Review link: {event_url}\n\n"
-        "This message does not include student images, camera credentials, or media links."
+        "This message does not include identifiable person images, "
+        "camera credentials, or media links."
     )
     html_body = (
         "<!doctype html><html><body>"
         "<h1>VISION OS</h1>"
-        "<p>VisionGuard detected an event that requires staff review.</p>"
+        f"<p>{safe_msg}</p>"
         "<ul>"
         f"<li><strong>Event type:</strong> {safe_type}</li>"
         f"<li><strong>Severity:</strong> {safe_severity}</li>"
@@ -164,7 +186,7 @@ def build_event_email(
         f"<li><strong>Detected at:</strong> {html.escape(occurred_at)}</li>"
         "</ul>"
         f'<p><a href="{safe_url}">Open event in dashboard</a></p>'
-        "<p>No student images, camera credentials, or media links are included.</p>"
+        "<p>No identifiable person images, camera credentials, or media links are included.</p>"
         "</body></html>"
     )
     return EmailMessage(

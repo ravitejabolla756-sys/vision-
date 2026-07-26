@@ -7,6 +7,7 @@ import os
 import socket
 import sys
 import uuid
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -36,18 +37,28 @@ from visionguard_edge.credentials import (
     default_credential_store_path,
     default_master_key_provider,
 )
+from visionguard_edge.delivery import EventDeliveryService, content_type_for
+from visionguard_edge.demo import (
+    DemoManifestError,
+    demo_event_payload,
+    load_approved_demo_manifest,
+)
+from visionguard_edge.detection.contracts import DetectorError
+from visionguard_edge.evaluation.runner import EvaluationError, run_offline_evaluation
 from visionguard_edge.event_outbox import (
     EventOutbox,
     EventOutboxError,
     QueuedEvent,
     default_outbox_path,
 )
+from visionguard_edge.hardware import hardware_profiles
 from visionguard_edge.identity import (
     AlreadyPairedError,
     DeviceIdentity,
     IdentityError,
     IdentityStore,
 )
+from visionguard_edge.local_control import LocalControlServer
 from visionguard_edge.logging import configure_logging
 from visionguard_edge.metrics_outbox import (
     MetricsOutbox,
@@ -57,6 +68,11 @@ from visionguard_edge.metrics_outbox import (
 )
 from visionguard_edge.rtsp import FFmpegStreamReader, StreamReaderError, ffmpeg_available
 from visionguard_edge.runtime import HeartbeatRunner
+from visionguard_edge.runtime_factory import (
+    ProductionRuntimeConfigurationError,
+    build_production_runtime,
+)
+from visionguard_edge.soak import SoakConfigurationError, SoakOptions, run_soak_test
 from visionguard_edge.streams import build_default_stream_manager
 
 
@@ -65,6 +81,22 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("health", help="Check the local Edge Agent installation")
     subparsers.add_parser("version", help="Print the Edge Agent version")
+    subparsers.add_parser("hardware-profiles", help="List approved local runtime hardware profiles")
+    serve_parser = subparsers.add_parser(
+        "serve", help="Run the production multi-camera Edge supervisor"
+    )
+    serve_parser.add_argument(
+        "--duration-seconds", type=float, help="Optional bounded run duration"
+    )
+    soak_parser = subparsers.add_parser(
+        "soak-test", help="Run an opt-in real-camera multi-stream soak test"
+    )
+    soak_parser.add_argument("--camera-count", type=int, choices=(1, 4, 8), required=True)
+    soak_parser.add_argument("--duration-seconds", type=float, required=True)
+    soak_parser.add_argument("--output", type=Path, required=True)
+    soak_parser.add_argument(
+        "--confirm-opt-in", action="store_true", help="Confirm use of configured local cameras"
+    )
 
     pair_parser = subparsers.add_parser("pair", help="Pair this agent with an organization")
     pair_parser.add_argument("--name", default=socket.gethostname(), help="Device display name")
@@ -119,6 +151,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Probe/start without reading frames",
     )
     subparsers.add_parser("doctor", help="Run local Edge Agent diagnostics without secrets")
+    demo_parser = subparsers.add_parser(
+        "run-demo",
+        help="Replay annotations from a checksum-approved local Demo video",
+    )
+    demo_parser.add_argument("--session-id", required=True)
+    demo_parser.add_argument("--camera-id", required=True)
+    demo_parser.add_argument("--manifest", type=Path, required=True)
+    demo_parser.add_argument(
+        "--confirm-approved-local-asset",
+        action="store_true",
+        help="Confirm the asset licence and approval reference have been reviewed",
+    )
     simulate_parser = subparsers.add_parser(
         "simulate-event",
         help="Queue and upload a simulated person, intrusion, or crowd event",
@@ -156,7 +200,39 @@ def build_parser() -> argparse.ArgumentParser:
     metrics_parser.add_argument("--base-value", type=int, default=5)
     subparsers.add_parser("metrics-queue", help="List local queued simulated metrics")
     subparsers.add_parser("flush-metrics", help="Retry pending simulated metrics")
+    _add_evaluation_parser(subparsers)
     return parser
+
+
+def _add_evaluation_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    evaluate_parser = subparsers.add_parser(
+        "evaluate",
+        help="Run offline Vision OS AI evaluation from local annotations and predictions",
+    )
+    evaluation_subparsers = evaluate_parser.add_subparsers(
+        dest="evaluation_command",
+        required=True,
+    )
+    for command in ("detection", "tracking", "counting", "events", "report"):
+        command_parser = evaluation_subparsers.add_parser(
+            command,
+            help=f"Run {command} evaluation",
+        )
+        command_parser.add_argument("--video-path", help="Local licensed or approved video path")
+        command_parser.add_argument("--annotation-path", required=True)
+        command_parser.add_argument("--prediction-path", required=True)
+        command_parser.add_argument("--model-path")
+        command_parser.add_argument("--model-checksum")
+        command_parser.add_argument("--output-directory", required=True)
+        command_parser.add_argument("--camera-config-path")
+        command_parser.add_argument("--zone-config-path")
+        command_parser.add_argument("--line-config-path")
+        command_parser.add_argument("--gate-config-path")
+        command_parser.add_argument("--previous-result-path")
+        command_parser.add_argument("--seed", type=int)
+        command_parser.add_argument("--max-frames", type=int)
+        command_parser.add_argument("--device")
+        command_parser.add_argument("--provider")
 
 
 def _components(settings: EdgeSettings) -> tuple[IdentityStore, EdgeApiClient, ConfigCacheStore]:
@@ -186,6 +262,16 @@ def main() -> int:
 
     if args.command == "version":
         print(__version__)
+        return 0
+
+    if args.command == "hardware-profiles":
+        _print_json(
+            {
+                "profiles": [asdict(profile) for profile in hardware_profiles()],
+                "gpu_required": False,
+                "batch_inference_default": False,
+            }
+        )
         return 0
 
     settings = get_settings()
@@ -279,6 +365,10 @@ def main() -> int:
 
         if args.command == "camera-credentials":
             _handle_camera_credentials(args, settings)
+            return 0
+
+        if args.command == "evaluate":
+            _print_json(_handle_evaluation(args))
             return 0
 
         identity = store.load()
@@ -376,6 +466,63 @@ def main() -> int:
             )
             return 0
 
+        if args.command in {"serve", "soak-test"}:
+            if args.command == "soak-test" and not args.confirm_opt_in:
+                raise SoakConfigurationError("Soak tests require --confirm-opt-in.")
+            credential_store = _credential_store(settings)
+            bundle = build_production_runtime(
+                settings=settings,
+                identity=identity,
+                client=client,
+                config_cache=config_cache,
+                credential_store=credential_store,
+            )
+            control_server = None
+            if args.command == "serve" and settings.local_control_enabled:
+                token = settings.local_control_token
+                assert token is not None
+                control_server = LocalControlServer(
+                    manager=bundle.runtime.manager,
+                    credential_store=credential_store,
+                    host=settings.local_control_host,
+                    port=settings.local_control_port,
+                    token=token.get_secret_value(),
+                    allowed_origins={
+                        item.strip()
+                        for item in settings.local_control_allowed_origins.split(",")
+                        if item.strip()
+                    },
+                    tls_cert_file=None
+                    if settings.local_control_tls_cert_file is None
+                    else str(settings.local_control_tls_cert_file),
+                    tls_key_file=None
+                    if settings.local_control_tls_key_file is None
+                    else str(settings.local_control_tls_key_file),
+                )
+                control_server.start()
+            try:
+                if args.command == "serve":
+                    snapshot = bundle.runtime.run(duration_seconds=args.duration_seconds)
+                    _print_json({"status": "stopped", **asdict(snapshot)})
+                else:
+                    report = run_soak_test(
+                        bundle,
+                        SoakOptions(
+                            camera_count=args.camera_count,
+                            duration_seconds=args.duration_seconds,
+                            output_path=args.output,
+                        ),
+                    )
+                    _print_json(report)
+            except KeyboardInterrupt:
+                bundle.runtime.request_stop()
+                bundle.runtime.shutdown()
+                _print_json({"status": "stopped"})
+            finally:
+                if control_server is not None:
+                    control_server.stop()
+            return 0
+
         if args.command == "streams":
             credential_store = _credential_store(settings)
             manager = build_default_stream_manager(
@@ -397,6 +544,12 @@ def main() -> int:
             finally:
                 manager.shutdown()
             _print_json(stream_result)
+            return 0
+
+        if args.command == "run-demo":
+            if not args.confirm_approved_local_asset:
+                raise DemoManifestError("Demo playback requires --confirm-approved-local-asset.")
+            _print_json(_run_demo(args=args, identity=identity, client=client))
             return 0
 
         if args.command == "simulate-event":
@@ -531,6 +684,11 @@ def main() -> int:
         EventOutboxError,
         IdentityError,
         MetricsOutboxError,
+        EvaluationError,
+        DetectorError,
+        DemoManifestError,
+        ProductionRuntimeConfigurationError,
+        SoakConfigurationError,
     ) as exc:
         _print_error(str(exc))
         return 2
@@ -545,6 +703,33 @@ def _print_json(payload: dict[str, object]) -> None:
 
 def _print_error(message: str) -> None:
     print(json.dumps({"error": message}, separators=(",", ":")), file=sys.stderr)
+
+
+def _handle_evaluation(args: Any) -> dict[str, object]:
+    if args.video_path and not Path(args.video_path).is_file():
+        raise EvaluationError("Evaluation video path does not exist.")
+    for optional_path in (
+        args.camera_config_path,
+        args.zone_config_path,
+        args.line_config_path,
+    ):
+        if optional_path and not Path(optional_path).is_file():
+            raise EvaluationError(f"Evaluation config path does not exist: {optional_path}")
+    return run_offline_evaluation(
+        task=args.evaluation_command,
+        annotation_path=Path(args.annotation_path),
+        prediction_path=Path(args.prediction_path),
+        output_dir=Path(args.output_directory),
+        gate_config_path=None if args.gate_config_path is None else Path(args.gate_config_path),
+        previous_result_path=(
+            None if args.previous_result_path is None else Path(args.previous_result_path)
+        ),
+        model_path=None if args.model_path is None else Path(args.model_path),
+        model_checksum=args.model_checksum,
+        deterministic_seed=args.seed,
+        max_frames=args.max_frames,
+        runtime_provider=args.provider or args.device,
+    )
 
 
 def _credential_store(settings: EdgeSettings) -> EncryptedFileCameraCredentialStore:
@@ -744,22 +929,8 @@ def _flush_event_outbox(
     client: EdgeApiClient,
     outbox: EventOutbox,
 ) -> dict[str, int]:
-    sent = 0
-    failed = 0
-    for queued_event in outbox.pending():
-        try:
-            _send_queued_event(identity=identity, client=client, queued_event=queued_event)
-        except EdgeTemporaryError as exc:
-            outbox.mark_failed(queued_event.edge_event_id, str(exc))
-            failed += 1
-            continue
-        except EdgeClientError as exc:
-            outbox.mark_failed(queued_event.edge_event_id, str(exc))
-            failed += 1
-            continue
-        outbox.mark_sent(queued_event.edge_event_id)
-        sent += 1
-    return {"sent": sent, "failed": failed}
+    result = EventDeliveryService(identity=identity, client=client, outbox=outbox).flush()
+    return {"sent": result.sent, "failed": result.failed}
 
 
 def _flush_metrics_outbox(
@@ -856,19 +1027,65 @@ def _upload_media(
     client.complete_media_upload(identity, event_id=event_id, media_id=upload.id)
 
 
+def _run_demo(
+    *,
+    args: Any,
+    identity: DeviceIdentity,
+    client: EdgeApiClient,
+) -> dict[str, object]:
+    loaded = load_approved_demo_manifest(args.manifest)
+    try:
+        demo_session_id = uuid.UUID(args.session_id)
+        camera_id = uuid.UUID(args.camera_id)
+    except ValueError as exc:
+        raise DemoManifestError("Demo session and camera ids must be valid UUIDs.") from exc
+    started_at = datetime.now(UTC)
+    submitted = 0
+    for event_index, event in enumerate(loaded.manifest.events):
+        payload = demo_event_payload(
+            approved_asset_id=loaded.manifest.asset_id,
+            demo_session_id=demo_session_id,
+            camera_id=camera_id,
+            event=event,
+            event_index=event_index,
+            started_at=started_at,
+        )
+        ingestion = client.ingest_demo_event(
+            identity,
+            demo_session_id=str(demo_session_id),
+            payload=payload,
+        )
+        cloud_event_id = str(ingestion.event["id"])
+        snapshot = loaded.evidence_path(event.snapshot_path, {".jpg", ".jpeg", ".png", ".webp"})
+        clip = loaded.evidence_path(event.clip_path, {".mp4"})
+        if snapshot is not None:
+            _upload_media(
+                identity=identity,
+                client=client,
+                event_id=cloud_event_id,
+                media_type="snapshot",
+                path=snapshot,
+            )
+        if clip is not None:
+            _upload_media(
+                identity=identity,
+                client=client,
+                event_id=cloud_event_id,
+                media_type="clip",
+                path=clip,
+            )
+        submitted += 1
+    return {
+        "label": "Demo",
+        "asset_id": loaded.manifest.asset_id,
+        "session_id": str(demo_session_id),
+        "events_submitted": submitted,
+        "continuous_video_uploaded": False,
+    }
+
+
 def _content_type(*, media_type: str, path: Path) -> str:
-    suffix = path.suffix.lower()
-    if media_type == "clip":
-        if suffix != ".mp4":
-            raise EdgeClientError("Event clip media must be an MP4 file.")
-        return "video/mp4"
-    if suffix in {".jpg", ".jpeg"}:
-        return "image/jpeg"
-    if suffix == ".png":
-        return "image/png"
-    if suffix == ".webp":
-        return "image/webp"
-    raise EdgeClientError("Event snapshot media must be JPEG, PNG, or WebP.")
+    return content_type_for(media_type=media_type, path=path)
 
 
 def _queued_event_summary(event: QueuedEvent) -> dict[str, object]:

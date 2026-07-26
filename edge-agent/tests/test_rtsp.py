@@ -3,6 +3,7 @@ from __future__ import annotations
 import subprocess
 import time
 import uuid
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -95,3 +96,87 @@ def test_error_categorization_is_bounded() -> None:
     assert categorize_ffmpeg_error(b"401 Unauthorized") == "authentication_failed"
     assert categorize_ffmpeg_error(b"Connection timed out") == "connection_timeout"
     assert categorize_ffmpeg_error(b"Connection refused") == "host_unreachable"
+
+
+def test_ffmpeg_reader_sets_io_timeout_and_cleans_up_process(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: dict[str, Any] = {}
+
+    class FakeProcess:
+        pid = 1234
+
+        def __init__(self) -> None:
+            from io import BytesIO
+
+            self.returncode: int | None = None
+            self.stdout = BytesIO()
+            self.stderr = BytesIO()
+
+        def poll(self) -> int | None:
+            return self.returncode
+
+        def terminate(self) -> None:
+            self.returncode = 0
+
+        def wait(self, timeout: float) -> int:
+            return 0
+
+        def kill(self) -> None:
+            self.returncode = -9
+
+    def fake_popen(args: list[str], **kwargs: object) -> FakeProcess:
+        seen["args"] = args
+        seen["stderr"] = kwargs["stderr"]
+        return FakeProcess()
+
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+    reader = FFmpegStreamReader(read_timeout_seconds=7)
+    reader.start(
+        _credential(),
+        probe=SimpleNamespace(width=2, height=2),  # type: ignore[arg-type]
+    )
+
+    assert "-rw_timeout" in seen["args"]
+    assert "7000000" in seen["args"]
+    assert seen["stderr"] == subprocess.DEVNULL
+    assert reader.process_running()
+    reader.stop()
+    assert not reader.process_running()
+
+
+def test_ffmpeg_reader_records_unrecoverable_process_leak(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class LeakedProcess:
+        pid = 999
+
+        def __init__(self) -> None:
+            from io import BytesIO
+
+            self.stdout = BytesIO()
+            self.stderr = BytesIO()
+
+        def poll(self) -> None:
+            return None
+
+        def terminate(self) -> None:
+            return None
+
+        def wait(self, timeout: float) -> int:
+            raise subprocess.TimeoutExpired(cmd=["ffmpeg"], timeout=timeout)
+
+        def kill(self) -> None:
+            return None
+
+    monkeypatch.setattr(subprocess, "Popen", lambda *_args, **_kwargs: LeakedProcess())
+    reader = FFmpegStreamReader()
+    reader.start(
+        _credential(),
+        probe=SimpleNamespace(width=2, height=2),  # type: ignore[arg-type]
+    )
+
+    reader.stop()
+
+    assert reader.process_leak_count == 1
+    assert not reader.process_running()

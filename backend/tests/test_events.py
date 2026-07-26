@@ -223,3 +223,85 @@ def test_event_media_upload_completion_and_access_are_authorization_checked(
         assert access.json()["data"]["access_url"].startswith("https://storage.local/read/")
     finally:
         app.dependency_overrides.pop(get_object_storage, None)
+
+
+def test_real_detector_event_ingestion_is_accepted(client: TestClient, app_schema: None) -> None:
+    """Phase 10: Events with source='edge_detector' and simulated=False must be accepted."""
+    register_owner(client, email="owner@events-detector.example.com", slug="events-detector")
+    _device_id, credential, camera_id = _pair_camera(client)
+
+    real_event_payload = {
+        "edge_event_id": "det-cam1-zone1-person-1000",
+        "camera_id": str(camera_id),
+        "event_type": "person",
+        "confidence": 0.87,
+        "occurred_at": "2026-07-25T10:00:00Z",
+        "edge_detected_at": "2026-07-25T10:00:00Z",
+        "person_count": 1,
+        "metadata": {
+            "simulated": False,
+            "source": "edge_detector",
+            "detection_boxes": [
+                {"x": 0.3, "y": 0.1, "width": 0.15, "height": 0.4, "confidence": 0.87}
+            ],
+        },
+    }
+
+    response = client.post(
+        "/api/v1/edge/events",
+        headers=edge_headers(credential),
+        json=real_event_payload,
+    )
+
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["ingestion_status"] == "created"
+    event = data["event"]
+    assert event["event_type"] == "person"
+    assert event["metadata"]["simulated"] is False
+    assert event["metadata"]["source"] == "edge_detector"
+    # Verify no credentials or RTSP data leaked into response
+    response_text = response.text
+    assert "rtsp" not in response_text.lower()
+    assert "password" not in response_text.lower()
+    assert credential not in response_text
+
+
+def test_vehicle_detector_event_ingestion_is_accepted(client: TestClient, app_schema: None) -> None:
+    register_owner(client, email="owner@events-vehicle.example.com", slug="events-vehicle")
+    _device_id, credential, camera_id = _pair_camera(client)
+
+    payload = {
+        "edge_event_id": "det-cam1-line1-vehicle-1000",
+        "camera_id": str(camera_id),
+        "event_type": "vehicle_count",
+        "confidence": 0.86,
+        "occurred_at": "2026-07-26T10:00:00Z",
+        "edge_detected_at": "2026-07-26T10:00:00Z",
+        "person_count": None,
+        "metadata": {
+            "simulated": False,
+            "source": "edge_detector",
+            "detection_boxes": [],
+            "vehicle_class": "car",
+            "vehicle_count": 1,
+            "vehicle_counts": {"car": 1},
+            "direction": "entry",
+            "line_id": "main-road",
+            "bucket_start": "2026-07-26T10:00:00Z",
+        },
+    }
+
+    response = client.post(
+        "/api/v1/edge/events",
+        headers=edge_headers(credential),
+        json=payload,
+    )
+
+    assert response.status_code == 200, response.text
+    event = response.json()["data"]["event"]
+    assert event["event_type"] == "vehicle_count"
+    assert event["person_count"] is None
+    assert event["metadata"]["vehicle_class"] == "car"
+    assert "rtsp" not in response.text.lower()
+    assert credential not in response.text

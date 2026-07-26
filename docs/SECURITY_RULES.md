@@ -100,7 +100,18 @@ Audit logs must not include passwords, tokens, RTSP credentials, signed URLs, or
 - Retain media only for documented retention windows.
 - Support administrator-controlled deletion where policy allows.
 - Avoid exposing student identities in notification text unless explicitly required and legally approved.
+- Never store model weights, artifact URLs, credentials, raw tensors, or continuous video in the model registry.
+- Model approval, assignment, rollback, revocation, evaluation evidence, and operator feedback must be tenant-scoped and audited.
+- Shadow model outputs must never enter the live event or notification path.
+- Operator model feedback must not collect names, faces, licence plates, or other identity data.
+- Automatic retraining from event media or operator feedback requires separate written approval and a data-processing agreement.
 - Keep operational logs free of raw surveillance media and sensitive personal data.
+- Pilot metrics must include only live tenant events and recorded health, heartbeat, action, audit, and feedback evidence.
+- Demo and test events must not enter customer pilot metrics, founder metrics, live notifications, or production model-feedback aggregates.
+- Approved Demo videos remain local to the Edge Agent and require a documented licence, approval reference, and matching SHA-256.
+- Demo reset may archive only events linked to the selected tenant-scoped Demo session and must be audited.
+- Founder metrics are disabled by default, explicitly allowlisted, unlinked from customer navigation, and return `404` to unauthorized callers.
+- Missed-event feedback must reject identity, face, person-id, and licence-plate fields.
 
 ## Notification Security
 

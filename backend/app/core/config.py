@@ -57,6 +57,12 @@ class Settings(BaseSettings):
     )
     auth_cookie_domain: str | None = Field(default=None, alias="BACKEND_AUTH_COOKIE_DOMAIN")
     auth_cookie_path: str = Field(default="/", alias="BACKEND_AUTH_COOKIE_PATH")
+    gemini_api_key: str | None = Field(default=None, alias="BACKEND_GEMINI_API_KEY")
+    # Copilot — disabled by default so the platform starts even when Ollama is absent
+    copilot_enabled: bool = Field(default=False, alias="BACKEND_COPILOT_ENABLED")
+    ollama_url: str = Field(default="http://127.0.0.1:11434", alias="BACKEND_OLLAMA_URL")
+    ollama_model: str = Field(default="qwen3:4b", alias="BACKEND_OLLAMA_MODEL")
+    ollama_timeout_seconds: float = Field(default=10.0, alias="BACKEND_OLLAMA_TIMEOUT_SECONDS")
     invitation_ttl_hours: int = Field(
         default=72,
         ge=1,
@@ -265,6 +271,9 @@ class Settings(BaseSettings):
         le=3600,
         alias="METRICS_WORKER_POLL_SECONDS",
     )
+    approved_demo_asset_ids_raw: str = Field(default="", alias="BACKEND_APPROVED_DEMO_ASSET_IDS")
+    founder_metrics_enabled: bool = Field(default=False, alias="BACKEND_FOUNDER_METRICS_ENABLED")
+    founder_metrics_emails_raw: str = Field(default="", alias="BACKEND_FOUNDER_METRICS_EMAILS")
 
     @property
     def cors_origins(self) -> list[str]:
@@ -293,6 +302,20 @@ class Settings(BaseSettings):
             if 1 <= value <= 86400:
                 values.add(value)
         return values or {60}
+
+    @property
+    def approved_demo_asset_ids(self) -> frozenset[str]:
+        return frozenset(
+            item.strip() for item in self.approved_demo_asset_ids_raw.split(",") if item.strip()
+        )
+
+    @property
+    def founder_metrics_emails(self) -> frozenset[str]:
+        return frozenset(
+            item.strip().lower()
+            for item in self.founder_metrics_emails_raw.split(",")
+            if item.strip()
+        )
 
 
 @lru_cache

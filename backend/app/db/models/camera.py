@@ -10,7 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 from app.db.enums import CameraStatus
 from app.db.mixins import SoftDeleteMixin, TimestampMixin, UUIDPrimaryKeyMixin
-from app.db.types import enum_values
+from app.db.types import JSON_VARIANT, enum_values
 
 
 class Camera(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
@@ -34,6 +34,9 @@ class Camera(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     )
     edge_device_id: Mapped[uuid.UUID] = mapped_column(
         SQLUuid, ForeignKey("edge_devices.id", ondelete="CASCADE"), nullable=False
+    )
+    site_id: Mapped[uuid.UUID | None] = mapped_column(
+        SQLUuid, ForeignKey("sites.id", ondelete="SET NULL")
     )
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         SQLUuid, ForeignKey("users.id", ondelete="SET NULL")
@@ -64,9 +67,12 @@ class Camera(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     resolution_height: Mapped[int | None] = mapped_column(Integer)
     recording_fps: Mapped[int | None] = mapped_column(Integer)
     inference_fps: Mapped[int | None] = mapped_column(Integer)
+    people_intelligence_config: Mapped[dict[str, object] | None] = mapped_column(JSON_VARIANT)
+    vehicle_intelligence_config: Mapped[dict[str, object] | None] = mapped_column(JSON_VARIANT)
 
     organization = relationship("Organization", back_populates="cameras")
     edge_device = relationship("EdgeDevice", back_populates="cameras")
+    site = relationship("Site")
     created_by_user = relationship("User", foreign_keys=[created_by_user_id])
     health_reports = relationship(
         "CameraHealthReport", back_populates="camera", cascade="all, delete-orphan"

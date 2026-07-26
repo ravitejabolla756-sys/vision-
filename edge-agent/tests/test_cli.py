@@ -250,3 +250,22 @@ def test_camera_credentials_set_uses_hidden_secret_and_prints_safe_status(
     assert "operator" not in output
     assert "private-password" not in output
     assert json.loads(output)["configured"] is True
+
+
+def test_hardware_profiles_command_is_safe_and_gpu_optional(
+    capsys: CaptureFixture[str], monkeypatch: MonkeyPatch
+) -> None:
+    monkeypatch.setattr("sys.argv", ["visionguard-edge", "hardware-profiles"])
+
+    exit_code = main()
+
+    payload = json.loads(capsys.readouterr().out)
+    assert exit_code == 0
+    assert payload["gpu_required"] is False
+    assert {item["name"] for item in payload["profiles"]} == {
+        "cpu-development",
+        "intel-openvino",
+        "nvidia-cuda",
+        "nvidia-tensorrt-future",
+    }
+    assert "credential" not in json.dumps(payload).lower()

@@ -212,7 +212,7 @@ def test_alert_rule_rbac_validation_and_tenant_isolation(
         headers=csrf_headers(client),
         json={
             "name": "Unsupported",
-            "event_type": "fight",
+            "event_type": "invalid_event_type",
             "recipient_user_ids": [str(recipient_id)],
             "channels": ["in_app"],
         },
@@ -531,3 +531,105 @@ def _signed_resend_headers(*, secret: str, body: bytes) -> dict[str, str]:
         "svix-timestamp": timestamp,
         "svix-signature": f"v1,{base64.b64encode(digest).decode()}",
     }
+
+
+def test_gemini_enrichment_flow(client: TestClient, app_schema: None, monkeypatch: Any) -> None:
+    from app.db.enums import MediaType, MediaUploadStatus
+    from app.db.models import Event, EventMedia, Notification
+
+    _owner_id, organization_id = register_owner(
+        client,
+        email="owner@gemini.example.com",
+        slug="gemini",
+    )
+    recipient_id = add_staff_user(
+        organization_id,
+        email="recipient@gemini.example.com",
+        role=UserRole.OPERATOR,
+    )
+    credential, camera_id, zone_id = _pair_camera_and_zone(client)
+    _ = _create_rule(
+        client,
+        recipient_id=recipient_id,
+        camera_ids=[camera_id],
+        zone_ids=[zone_id],
+    )
+
+    event_id = _ingest_event(
+        client,
+        credential=credential,
+        camera_id=camera_id,
+        zone_id=zone_id,
+    )
+
+    session: Session = get_session_factory()()
+    try:
+        media = EventMedia(
+            organization_id=organization_id,
+            event_id=event_id,
+            media_type=MediaType.SNAPSHOT,
+            storage_key="test-snapshot-key",
+            mime_type="image/jpeg",
+            size_bytes=100,
+            upload_status=MediaUploadStatus.UPLOADED,
+        )
+        session.add(media)
+        session.commit()
+    finally:
+        session.close()
+
+    class MockResponse:
+        def __init__(self, data: bytes):
+            self.data = data
+
+        def read(self):
+            return self.data
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc_val, exc_tb):
+            pass
+
+    def mock_urlopen(req, *args, **kwargs):
+        if isinstance(req, str) or (
+            hasattr(req, "full_url") and "generativelanguage" not in req.full_url
+        ):
+            return MockResponse(b"fake_image_bytes")
+        else:
+            res_json = {
+                "candidates": [
+                    {"content": {"parts": [{"text": "A person is walking down the street."}]}}
+                ]
+            }
+            return MockResponse(json.dumps(res_json).encode())
+
+    import urllib.request
+
+    monkeypatch.setattr(urllib.request, "urlopen", mock_urlopen)
+
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "gemini_api_key", "mock-gemini-key")
+
+    _run_worker_once()
+
+    session = get_session_factory()()
+    try:
+        event = session.get(Event, event_id)
+        assert event is not None
+        assert event.event_metadata is not None
+        assert event.event_metadata.get("ai_description") == "A person is walking down the street."
+
+        notifications = list(
+            session.scalars(
+                select(Notification).where(
+                    Notification.event_id == event_id,
+                )
+            )
+        )
+        assert len(notifications) == 1
+        assert "A person is walking down the street" in notifications[0].body
+    finally:
+        session.close()

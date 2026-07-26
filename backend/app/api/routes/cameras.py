@@ -11,6 +11,8 @@ from app.api.pagination import decode_cursor
 from app.api.request import client_ip
 from app.api.responses import paginated_response, success_response
 from app.api.schemas.camera import (
+    CameraCountingConfigRequest,
+    CameraCountingConfigResponse,
     CameraCreateRequest,
     CameraHealthHistoryResponse,
     CameraResponse,
@@ -229,6 +231,44 @@ def update_zone(
         ip_address=client_ip(request),
     )
     return success_response(service.zone_response(zone).model_dump(mode="json"))
+
+
+@router.get(
+    "/{camera_id}/counting-config",
+    response_model=SuccessEnvelope[CameraCountingConfigResponse],
+)
+def get_counting_config(
+    camera_id: uuid.UUID,
+    auth: Annotated[AuthContext, Depends(get_current_auth)],
+    service: Annotated[CameraService, Depends(get_camera_service)],
+) -> dict[str, Any]:
+    response = service.counting_config(
+        organization_id=auth.organization_id,
+        camera_id=camera_id,
+    )
+    return success_response(response.model_dump(mode="json"))
+
+
+@router.put(
+    "/{camera_id}/counting-config",
+    response_model=SuccessEnvelope[CameraCountingConfigResponse],
+)
+def update_counting_config(
+    camera_id: uuid.UUID,
+    payload: CameraCountingConfigRequest,
+    request: Request,
+    auth: Annotated[AuthContext, Depends(ADMIN_DEPENDENCY)],
+    _csrf: Annotated[None, Depends(require_csrf)],
+    service: Annotated[CameraService, Depends(get_camera_service)],
+) -> dict[str, Any]:
+    response = service.update_counting_config(
+        organization_id=auth.organization_id,
+        actor_user_id=auth.user.id,
+        camera_id=camera_id,
+        payload=payload,
+        ip_address=client_ip(request),
+    )
+    return success_response(response.model_dump(mode="json"))
 
 
 @router.delete("/{camera_id}/zones/{zone_id}", response_model=SuccessEnvelope[ZoneResponse])
