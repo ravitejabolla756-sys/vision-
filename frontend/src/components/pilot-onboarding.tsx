@@ -85,11 +85,15 @@ export function PilotOnboardingChecklist({
               }`}
             >
               {data.ready_for_live_pilot
-                ? "Ready for controlled live pilot"
-                : "Setup incomplete"}
+                ? "Configuration checklist complete"
+                : "Configuration checklist incomplete"}
             </span>
           </div>
         ) : null}
+        <p className="mt-3 text-xs leading-5 text-steel">
+          Checklist completion records configuration evidence only. It does not
+          establish stream, detector, hardware, or live-pilot acceptance.
+        </p>
       </section>
 
       {data ? (

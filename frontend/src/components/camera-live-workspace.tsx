@@ -22,9 +22,31 @@ type LocalTelemetry = {
   } | null;
   boxes: Array<{
     class_name: string;
+    original_model_class: string;
+    track_id: number;
     confidence: number;
     box: { x1: number; y1: number; x2: number; y2: number };
   }>;
+};
+
+const OBJECT_CLASS_COLORS: Record<string, string> = {
+  person: "#22d3ee",
+  car: "#22c55e",
+  bus: "#f97316",
+  van: "#a855f7",
+  truck: "#ef4444",
+  motorcycle: "#facc15",
+  bicycle: "#3b82f6",
+};
+
+const OBJECT_CLASS_PREFIXES: Record<string, string> = {
+  person: "P",
+  car: "C",
+  bus: "B",
+  van: "V",
+  truck: "T",
+  motorcycle: "M",
+  bicycle: "BI",
 };
 
 export function CameraLiveWorkspace({
@@ -282,18 +304,35 @@ export function CameraLiveWorkspace({
               viewBox="0 0 1000 1000"
               preserveAspectRatio="none"
             >
-              {telemetry?.boxes.map((item, index) => (
-                <rect
-                  key={`${item.class_name}-${index}`}
-                  fill="none"
-                  height={(item.box.y2 - item.box.y1) * 1000}
-                  stroke={item.class_name === "person" ? "#22d3ee" : "#facc15"}
-                  strokeWidth="4"
-                  width={(item.box.x2 - item.box.x1) * 1000}
-                  x={item.box.x1 * 1000}
-                  y={item.box.y1 * 1000}
-                />
-              ))}
+              {telemetry?.boxes.map((item) => {
+                const color = OBJECT_CLASS_COLORS[item.class_name] ?? "#f8fafc";
+                const prefix =
+                  OBJECT_CLASS_PREFIXES[item.class_name] ??
+                  item.class_name.slice(0, 2).toUpperCase();
+                return (
+                  <g key={`${item.class_name}-${item.track_id}`}>
+                    <rect
+                      fill="none"
+                      height={(item.box.y2 - item.box.y1) * 1000}
+                      stroke={color}
+                      strokeWidth="4"
+                      width={(item.box.x2 - item.box.x1) * 1000}
+                      x={item.box.x1 * 1000}
+                      y={item.box.y1 * 1000}
+                    />
+                    <text
+                      fill={color}
+                      fontSize="24"
+                      fontWeight="700"
+                      x={item.box.x1 * 1000}
+                      y={Math.max(26, item.box.y1 * 1000 - 8)}
+                    >
+                      {item.class_name.toUpperCase()} · {prefix}-{item.track_id}{" "}
+                      · {Math.round(item.confidence * 100)}%
+                    </text>
+                  </g>
+                );
+              })}
               {lines.map((line) => (
                 <line
                   key={line.id}
@@ -315,6 +354,11 @@ export function CameraLiveWorkspace({
               ) : null}
             </svg>
           </div>
+          <p className="rounded border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs leading-5 text-slate-300">
+            Bounding-box labels show model-specific scores, not calibrated
+            probabilities or guaranteed accuracy. Anonymous track IDs are local
+            tracking references, not identities. Human verification is required.
+          </p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Metric label="People visible" value={telemetry?.people?.visible} />
             <Metric label="People entries" value={telemetry?.people?.entries} />

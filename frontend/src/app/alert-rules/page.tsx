@@ -1,7 +1,7 @@
-import { OperationsDashboard } from "@/components/operations-dashboard";
 import { requireServerSession } from "@/lib/server-session";
+import { AlertRulesManager } from "@/components/alert-rules-manager";
 
 export default async function AlertRulesPage() {
   const session = await requireServerSession();
-  return <OperationsDashboard initialView="alerts" session={session} />;
+  return <AlertRulesManager session={session} />;
 }

@@ -272,6 +272,17 @@ def filter_vehicle_detections(
                 track_id=detection.track_id,
                 attributes=detection.attributes,
                 keypoints=detection.keypoints,
+                original_model_class=detection.original_model_class,
+                camera_id=detection.camera_id,
+                centroid=detection.centroid,
+                frame_timestamp=detection.frame_timestamp,
+                captured_at=detection.captured_at,
+                source_frame_width=detection.source_frame_width,
+                source_frame_height=detection.source_frame_height,
+                frame_id=detection.frame_id,
+                inference_latency_ms=detection.inference_latency_ms,
+                provider_name=detection.provider_name,
+                model_version=detection.model_version,
             )
         )
     return tuple(kept)

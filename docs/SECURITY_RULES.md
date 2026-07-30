@@ -112,6 +112,17 @@ Audit logs must not include passwords, tokens, RTSP credentials, signed URLs, or
 - Demo reset may archive only events linked to the selected tenant-scoped Demo session and must be audited.
 - Founder metrics are disabled by default, explicitly allowlisted, unlinked from customer navigation, and return `404` to unauthorized callers.
 - Missed-event feedback must reject identity, face, person-id, and licence-plate fields.
+- NVIDIA metadata IPC must remain on loopback, exchange no frame bytes or RTSP
+  credentials, use bounded timeouts, and reject endpoint userinfo or remote hosts.
+- DeepStream, TensorRT, TAO, dataset, training, and evaluation artifacts remain
+  local, integrity controlled, outside PostgreSQL, and ignored by Git.
+- Future Copilot providers receive data only through authenticated,
+  permission-aware, allowlisted Vision OS tools; they cannot query the database
+  directly or grant themselves tool access through prompt content.
+- Generative-provider keys never reach the browser. Selected-event media analysis
+  is disabled by default, explicit, minimal, tenant-authorized, and audited.
+- Continuous video, background footage, credentials, biometric identifiers, and
+  licence-plate extraction are prohibited from Copilot requests.
 
 ## Notification Security
 
@@ -127,3 +138,23 @@ Audit logs must not include passwords, tokens, RTSP credentials, signed URLs, or
 - Rotate affected credentials promptly.
 - Document root cause and remediation before closing the incident.
 
+## V2 Video Management And Investigation Security
+
+- Rolling recordings remain Edge-local by default and use OS-level least privilege and
+  approved encryption-at-rest controls.
+- Cloud segment catalogs contain safe identifiers, time ranges, sizes, checksums,
+  lifecycle status and expiry only; Edge paths are prohibited.
+- Remote playback must use an authenticated, short-lived, outbound-only session. Never
+  expose camera RTSP ports publicly.
+- External evidence links are expiring, revocable, rate-limited and audited. Persist
+  only a digest of the bearer token.
+- Search results must reference stored playable evidence. Natural-language output may
+  propose structured filters but cannot manufacture results.
+- Cross-camera biometric or identity matching, face recognition and licence-plate
+  recognition remain prohibited.
+- Incident severity must not be derived from detector confidence alone.
+- Runtime telemetry contains safe aggregate measurements only and rejects credentials,
+  URLs, frames and tensors.
+- V2 tables are tenant-scoped. Future services must verify that every site, camera,
+  zone, event, clip, search result and user reference belongs to the authenticated
+  organization before reading or writing it.

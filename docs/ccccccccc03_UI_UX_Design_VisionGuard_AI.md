@@ -1,5 +1,12 @@
 # VisionGuard AI - UI/UX Design Document
 
+> [!IMPORTANT]
+> **Vision OS V2 transition notice (29 July 2026):** This June 2026 document is
+> historical planning material, not a current capability, price, accuracy, provider,
+> compliance or launch commitment. Current authority is `MVP_SCOPE.md`,
+> `ARCHITECTURE_V1.md`, `API_CONVENTIONS.md`, `SECURITY_RULES.md`,
+> `IMPLEMENTATION_CHECKLIST.md`, `ROADMAP.md` and `VISION_OS_V2_CAPABILITY_AUDIT.md`.
+> V2 contracts are in `VISION_OS_V2_CONTRACTS.md`. Unsupported features remain planned or absent.
 **Version:** 1.0  
 **Date:** June 2026  
 **Design Tool:** Figma  
@@ -686,7 +693,7 @@ When dashboard loads:
 1. Click/tap "Dismiss" button
 2. Event card fades to gray, moves to "Dismissed" section
 3. Optional: Modal appears asking "What happened?" (feedback)
-4. Confidence score updates in real-time (AI learns)
+4. Detector score remains event-specific; operator feedback does not automatically retrain or recalibrate the model.
 
 ### Toggle Alert Rule (Enable/Disable)
 1. Click toggle switch

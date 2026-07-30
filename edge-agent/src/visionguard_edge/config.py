@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -56,6 +57,52 @@ class EdgeSettings(BaseSettings):
     credential_master_key_b64: str | None = Field(
         default=None,
         alias="EDGE_AGENT_CREDENTIAL_MASTER_KEY_B64",
+    )
+    recording_enabled: bool = Field(default=True, alias="EDGE_AGENT_RECORDING_ENABLED")
+    recording_root: Path | None = Field(default=None, alias="EDGE_AGENT_RECORDING_ROOT")
+    recording_catalogue_path: Path | None = Field(
+        default=None, alias="EDGE_AGENT_RECORDING_CATALOGUE_PATH"
+    )
+    recording_storage_reserve_bytes: int = Field(
+        default=5 * 1024 * 1024 * 1024,
+        ge=0,
+        alias="EDGE_AGENT_RECORDING_STORAGE_RESERVE_BYTES",
+    )
+    recording_max_concurrent_cameras: int = Field(
+        default=4, ge=1, le=128, alias="EDGE_AGENT_RECORDING_MAX_CONCURRENT_CAMERAS"
+    )
+    recording_retry_base_seconds: float = Field(
+        default=1.0, gt=0, le=60, alias="EDGE_AGENT_RECORDING_RETRY_BASE_SECONDS"
+    )
+    recording_retry_max_seconds: float = Field(
+        default=60.0, gt=0, le=600, alias="EDGE_AGENT_RECORDING_RETRY_MAX_SECONDS"
+    )
+    recording_retention_batch_size: int = Field(
+        default=100, ge=1, le=1000, alias="EDGE_AGENT_RECORDING_RETENTION_BATCH_SIZE"
+    )
+    recording_sync_batch_size: int = Field(
+        default=100, ge=1, le=500, alias="EDGE_AGENT_RECORDING_SYNC_BATCH_SIZE"
+    )
+
+    recording_media_worker_enabled: bool = Field(
+        default=True,
+        alias="EDGE_AGENT_RECORDING_MEDIA_WORKER_ENABLED",
+    )
+    recording_media_work_root: Path | None = Field(
+        default=None,
+        alias="EDGE_AGENT_RECORDING_MEDIA_WORK_ROOT",
+    )
+    recording_media_job_poll_interval_seconds: float = Field(
+        default=5.0,
+        gt=0,
+        le=300,
+        alias="EDGE_AGENT_RECORDING_MEDIA_JOB_POLL_INTERVAL_SECONDS",
+    )
+    recording_media_job_batch_size: int = Field(
+        default=5,
+        ge=1,
+        le=50,
+        alias="EDGE_AGENT_RECORDING_MEDIA_JOB_BATCH_SIZE",
     )
     ffmpeg_path: str = Field(default="ffmpeg", alias="EDGE_AGENT_FFMPEG_PATH")
     ffprobe_path: str = Field(default="ffprobe", alias="EDGE_AGENT_FFPROBE_PATH")
@@ -127,6 +174,32 @@ class EdgeSettings(BaseSettings):
     ai_enabled: bool = Field(default=False, alias="EDGE_AGENT_AI_ENABLED")
     ai_runtime: str = Field(default="onnx", alias="EDGE_AGENT_AI_RUNTIME")
     ai_device: str = Field(default="cpu", alias="EDGE_AGENT_AI_DEVICE")
+    detector_provider: Literal[
+        "existing_onnx",
+        "onnx_cpu",
+        "openvino",
+        "nvidia_deepstream",
+    ] = Field(default="existing_onnx", alias="EDGE_DETECTOR_PROVIDER")
+    detector_strict: bool = Field(default=False, alias="EDGE_DETECTOR_STRICT")
+    openvino_device: Literal["GPU", "CPU", "AUTO"] = Field(
+        default="GPU",
+        alias="EDGE_OPENVINO_DEVICE",
+    )
+    openvino_model_path: Path | None = Field(
+        default=None,
+        alias="EDGE_OPENVINO_MODEL_PATH",
+    )
+    openvino_model_precision: Literal["FP32", "FP16"] = Field(
+        default="FP16",
+        alias="EDGE_OPENVINO_MODEL_PRECISION",
+    )
+    detection_profile: Literal[
+        "standard",
+        "traffic",
+        "distant_people",
+        "indoor",
+        "custom",
+    ] = Field(default="standard", alias="EDGE_DETECTION_PROFILE")
     ai_model_path: Path | None = Field(default=None, alias="EDGE_AGENT_AI_MODEL_PATH")
     ai_model_name: str | None = Field(default=None, alias="EDGE_AGENT_AI_MODEL_NAME")
     ai_confidence_threshold: float = Field(
@@ -134,6 +207,12 @@ class EdgeSettings(BaseSettings):
         ge=0.0,
         le=1.0,
         alias="EDGE_AGENT_AI_CONFIDENCE_THRESHOLD",
+    )
+    ai_candidate_confidence_floor: float = Field(
+        default=0.05,
+        ge=0.01,
+        le=1.0,
+        alias="EDGE_AGENT_AI_CANDIDATE_CONFIDENCE_FLOOR",
     )
     ai_nms_threshold: float = Field(
         default=0.45,
@@ -234,6 +313,124 @@ class EdgeSettings(BaseSettings):
         ge=0.0,
         le=60.0,
         alias="EDGE_AGENT_AI_VEHICLE_MAXIMUM_LOST_TRACK_SECONDS",
+    )
+    nvidia_model_family: Literal["tao_rtdetr"] = Field(
+        default="tao_rtdetr",
+        alias="EDGE_AGENT_NVIDIA_MODEL_FAMILY",
+    )
+    nvidia_model_version: str = Field(
+        default="unconfigured",
+        min_length=1,
+        max_length=120,
+        alias="EDGE_AGENT_NVIDIA_MODEL_VERSION",
+    )
+    nvidia_dataset_version: str = Field(
+        default="unconfigured",
+        min_length=1,
+        max_length=120,
+        alias="EDGE_AGENT_NVIDIA_DATASET_VERSION",
+    )
+    nvidia_tensorrt_engine_path: Path | None = Field(
+        default=None,
+        alias="EDGE_AGENT_NVIDIA_TENSORRT_ENGINE_PATH",
+    )
+    nvidia_tao_export_path: Path | None = Field(
+        default=None,
+        alias="EDGE_AGENT_NVIDIA_TAO_EXPORT_PATH",
+    )
+    nvidia_label_map_path: Path | None = Field(
+        default=None,
+        alias="EDGE_AGENT_NVIDIA_LABEL_MAP_PATH",
+    )
+    nvidia_nvdcf_config_path: Path | None = Field(
+        default=None,
+        alias="EDGE_AGENT_NVIDIA_NVDCF_CONFIG_PATH",
+    )
+    nvidia_input_width: int = Field(
+        default=960,
+        ge=32,
+        le=4096,
+        alias="EDGE_AGENT_NVIDIA_INPUT_WIDTH",
+    )
+    nvidia_input_height: int = Field(
+        default=544,
+        ge=32,
+        le=4096,
+        alias="EDGE_AGENT_NVIDIA_INPUT_HEIGHT",
+    )
+    nvidia_precision: Literal["FP32", "FP16", "INT8"] = Field(
+        default="FP16",
+        alias="EDGE_AGENT_NVIDIA_PRECISION",
+    )
+    nvidia_batch_size: int = Field(
+        default=1,
+        ge=1,
+        le=64,
+        alias="EDGE_AGENT_NVIDIA_BATCH_SIZE",
+    )
+    nvidia_target_inference_fps: float = Field(
+        default=4.0,
+        gt=0.0,
+        le=60.0,
+        alias="EDGE_AGENT_NVIDIA_TARGET_INFERENCE_FPS",
+    )
+    nvidia_detection_interval: int = Field(
+        default=0,
+        ge=0,
+        le=120,
+        alias="EDGE_AGENT_NVIDIA_DETECTION_INTERVAL",
+    )
+    nvidia_gpu_device_id: int = Field(
+        default=0,
+        ge=0,
+        le=32,
+        alias="EDGE_AGENT_NVIDIA_GPU_DEVICE_ID",
+    )
+    nvidia_nms_threshold: float = Field(
+        default=0.45,
+        ge=0.0,
+        le=1.0,
+        alias="EDGE_AGENT_NVIDIA_NMS_THRESHOLD",
+    )
+    nvidia_class_mapping_json: str = Field(
+        default="{}",
+        alias="EDGE_AGENT_NVIDIA_CLASS_MAPPING_JSON",
+    )
+    nvidia_confidence_thresholds_json: str = Field(
+        default="{}",
+        alias="EDGE_AGENT_NVIDIA_CONFIDENCE_THRESHOLDS_JSON",
+    )
+    deepstream_metadata_endpoint: str = Field(
+        default="http://127.0.0.1:8780",
+        alias="EDGE_AGENT_DEEPSTREAM_METADATA_ENDPOINT",
+    )
+    deepstream_ipc_token: SecretStr | None = Field(
+        default=None,
+        alias="EDGE_AGENT_DEEPSTREAM_IPC_TOKEN",
+    )
+    deepstream_request_timeout_seconds: float = Field(
+        default=1.0,
+        gt=0.0,
+        le=30.0,
+        alias="EDGE_AGENT_DEEPSTREAM_REQUEST_TIMEOUT_SECONDS",
+    )
+    deepstream_stale_tolerance_ms: float = Field(
+        default=100.0,
+        ge=0.0,
+        le=10_000.0,
+        alias="EDGE_AGENT_DEEPSTREAM_STALE_TOLERANCE_MS",
+    )
+    deepstream_backoff_base_seconds: float = Field(
+        default=0.25,
+        gt=0.0,
+        le=60.0,
+        alias="EDGE_AGENT_DEEPSTREAM_BACKOFF_BASE_SECONDS",
+    )
+    deepstream_backoff_max_seconds: float = Field(
+        default=5.0,
+        gt=0.0,
+        le=600.0,
+        alias="EDGE_AGENT_DEEPSTREAM_BACKOFF_MAX_SECONDS",
     )
     pose_model_path: Path | None = Field(default=None, alias="EDGE_AGENT_POSE_MODEL_PATH")
     pose_model_checksum: str | None = Field(default=None, alias="EDGE_AGENT_POSE_MODEL_SHA256")
@@ -364,6 +561,13 @@ class EdgeSettings(BaseSettings):
 
     @model_validator(mode="after")
     def enforce_production_model_integrity(self) -> EdgeSettings:
+        from visionguard_edge.detectors.deepstream import validate_loopback_endpoint
+
+        validate_loopback_endpoint(self.deepstream_metadata_endpoint)
+        if self.recording_retry_max_seconds < self.recording_retry_base_seconds:
+            raise ValueError("Recording maximum backoff must not be below its base backoff.")
+        if self.deepstream_backoff_max_seconds < self.deepstream_backoff_base_seconds:
+            raise ValueError("DeepStream maximum backoff must not be below its base backoff.")
         if self.local_control_enabled:
             token = (
                 None
@@ -392,8 +596,12 @@ class EdgeSettings(BaseSettings):
             ):
                 raise ValueError("Non-loopback production local control requires TLS.")
         if self.environment.lower() not in {"development", "test"}:
+            onnx_required = self.ai_enabled and (
+                self.detector_provider in {"existing_onnx", "onnx_cpu", "openvino"}
+                or self.allow_provider_fallback
+            )
             required_models = (
-                (self.ai_enabled, self.ai_model_path, self.ai_model_sha256),
+                (onnx_required, self.ai_model_path, self.ai_model_sha256),
                 (
                     self.fire_smoke_ai_enabled,
                     self.fire_smoke_model_path,

@@ -237,6 +237,17 @@ class OnnxPoseDetector(PoseDetector):
                     track_id=prior.track_id,
                     attributes=prior.attributes,
                     keypoints=best_pose.keypoints,
+                    original_model_class=prior.original_model_class,
+                    camera_id=prior.camera_id,
+                    centroid=prior.centroid,
+                    frame_timestamp=prior.frame_timestamp,
+                    captured_at=prior.captured_at,
+                    source_frame_width=prior.source_frame_width,
+                    source_frame_height=prior.source_frame_height,
+                    frame_id=prior.frame_id,
+                    inference_latency_ms=prior.inference_latency_ms,
+                    provider_name=prior.provider_name,
+                    model_version=prior.model_version,
                 )
                 enriched_detections.append(enriched)
             else:

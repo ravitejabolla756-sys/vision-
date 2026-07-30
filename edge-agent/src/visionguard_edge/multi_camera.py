@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from visionguard_edge.delivery import EventDeliveryService
+from visionguard_edge.recording.supervisor import RecordingSupervisor
 from visionguard_edge.scheduling import LatestFrameInferenceScheduler, ScheduledFrame
 from visionguard_edge.streams import CameraStreamManager, CameraWorkSpec
 
@@ -49,6 +50,7 @@ class MultiCameraEdgeRuntime:
         heartbeat_interval_seconds: float,
         delivery_interval_seconds: float,
         shutdown_timeout_seconds: float,
+        recording: RecordingSupervisor | None = None,
         clock: Any = time.monotonic,
     ) -> None:
         if max_streams < 1 or capture_fps <= 0:
@@ -56,6 +58,7 @@ class MultiCameraEdgeRuntime:
         self.manager = manager
         self.scheduler = scheduler
         self.delivery = delivery
+        self.recording = recording
         self.max_streams = max_streams
         self.capture_interval = 1.0 / capture_fps
         self.reconcile_interval_seconds = reconcile_interval_seconds
@@ -126,6 +129,8 @@ class MultiCameraEdgeRuntime:
             worker.thread.join(timeout=max(0.0, deadline - time.monotonic()))
         self._leaked_capture_threads += sum(worker.thread.is_alive() for worker in workers)
         self.scheduler.stop(drain=False, timeout_seconds=self.shutdown_timeout_seconds)
+        if self.recording is not None:
+            self.recording.shutdown()
         self.manager.shutdown()
         self._flush_delivery()
 
@@ -150,6 +155,8 @@ class MultiCameraEdgeRuntime:
 
     def _reconcile_workers(self) -> None:
         self.manager.sync_config()
+        if self.recording is not None:
+            self.recording.reconcile()
         cached = self.manager.config_cache.load()
         revision = None if cached is None else cached.config_revision
         if self._config_revision is not None and revision != self._config_revision:
@@ -225,6 +232,7 @@ class MultiCameraEdgeRuntime:
                     frame=frame,
                     priority=spec.priority,
                     model_key=spec.model_key,
+                    target_inference_fps=spec.target_inference_fps,
                 )
             remaining = self.capture_interval - (self.clock() - started)
             if remaining > 0:
@@ -237,6 +245,17 @@ class MultiCameraEdgeRuntime:
         with self._lock:
             reports = list(self._reports.values())
             self._reports.clear()
+        if self.recording is not None:
+            telemetry = self.recording.telemetry()
+            camera_recording = telemetry.get("cameras", {})
+            if isinstance(camera_recording, dict):
+                for report in reports:
+                    camera_id = str(report.get("camera_id", ""))
+                    recording = camera_recording.get(camera_id)
+                    if isinstance(recording, dict):
+                        safe_metadata = report.setdefault("safe_metadata", {})
+                        if isinstance(safe_metadata, dict):
+                            safe_metadata["recording"] = recording
         self._reports_sent += self.manager.submit_health(reports)
 
     def _flush_heartbeat(self) -> None:

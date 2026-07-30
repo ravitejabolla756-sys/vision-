@@ -125,6 +125,12 @@ def test_onnx_detector_detect_before_load(tmp_path: Path, monkeypatch: pytest.Mo
     assert result.model_name == "yolo"
     assert len(result.detections) == 1
     assert result.detections[0].class_name == "person"
+    assert result.detections[0].original_model_class == "person"
+    assert result.detections[0].camera_id == packet.camera_id
+    assert result.detections[0].frame_timestamp == packet.captured_at
+    assert result.detections[0].source_frame_width == 640
+    assert result.detections[0].source_frame_height == 480
+    assert result.detections[0].centroid is not None
     assert pytest.approx(result.detections[0].confidence) == 0.9
 
     # Check normalized coordinate mapping

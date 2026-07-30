@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from visionguard_edge.rtsp import LocalFrame
@@ -120,6 +120,17 @@ class Detection:
     track_id: int | None = None
     attributes: dict[str, Any] | None = None
     keypoints: tuple[tuple[float, float, float], ...] | None = None
+    original_model_class: str | None = None
+    camera_id: uuid.UUID | None = None
+    centroid: tuple[float, float] | None = None
+    frame_timestamp: float | None = None
+    captured_at: float | None = None
+    source_frame_width: int | None = None
+    source_frame_height: int | None = None
+    frame_id: int | None = None
+    inference_latency_ms: float | None = None
+    provider_name: str | None = None
+    model_version: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,6 +147,8 @@ class InferenceResult:
     inference_duration_ms: float
     detections: tuple[Detection, ...]
     warnings: tuple[str, ...] = ()
+    provider_name: str = "unknown"
+    tracked_objects: tuple[TrackedObjectState, ...] = ()
 
 
 # ---------------------------------------------------------------------------
@@ -197,10 +210,71 @@ class ObjectDetector(Protocol):
     def name(self) -> str: ...
     @property
     def version(self) -> str: ...
+    @property
+    def provider_name(self) -> str: ...
 
     def detect(self, packet: FramePacket) -> InferenceResult:
         """Run object detection on the provided frame packet."""
         ...
+
+
+DetectorProviderName = Literal[
+    "existing_onnx",
+    "onnx_cpu",
+    "onnx_openvino",
+    "openvino_cpu",
+    "openvino_gpu",
+    "openvino_auto",
+    "onnx_cuda",
+    "nvidia_deepstream",
+    "mock",
+    "future",
+    "unavailable",
+]
+
+
+@dataclass(frozen=True, slots=True)
+class DetectorProviderStatus:
+    configured_provider: str
+    active_provider: str
+    available: bool
+    fallback_used: bool
+    reason: str | None
+    model_name: str
+    model_version: str
+    supported_classes: tuple[str, ...] = ()
+    unsupported_classes: tuple[str, ...] = ()
+    device: str | None = None
+    runtime_label: str | None = None
+    model_precision: str | None = None
+    input_resolution: tuple[int, int] | None = None
+
+    def safe_metadata(self) -> dict[str, object]:
+        return {
+            "configured_provider": self.configured_provider,
+            "active_provider": self.active_provider,
+            "available": self.available,
+            "fallback_used": self.fallback_used,
+            "reason": self.reason,
+            "model_name": self.model_name,
+            "model_version": self.model_version,
+            "supported_classes": list(self.supported_classes),
+            "unsupported_classes": list(self.unsupported_classes),
+            "device": self.device,
+            "runtime_label": self.runtime_label,
+            "model_precision": self.model_precision,
+            "input_resolution": (
+                None if self.input_resolution is None else list(self.input_resolution)
+            ),
+        }
+
+
+@runtime_checkable
+class DetectorProvider(ObjectDetector, Protocol):
+    """Model-vendor-neutral detector provider used by the Edge runtime."""
+
+    @property
+    def provider_status(self) -> DetectorProviderStatus: ...
 
 
 @runtime_checkable
@@ -308,6 +382,11 @@ class TrackedObjectState:
     first_seen: float  # monotonic or UTC timestamp
     last_seen: float  # monotonic or UTC timestamp
     keypoints: tuple[tuple[float, float, float], ...] | None = None
+    camera_id: uuid.UUID | None = None
+    original_model_class: str | None = None
+    centroid_history: tuple[tuple[float, float], ...] = ()
+    confirmed: bool = True
+    missing_frame_count: int = 0
 
 
 @runtime_checkable

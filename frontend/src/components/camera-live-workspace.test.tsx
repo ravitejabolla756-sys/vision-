@@ -88,4 +88,56 @@ describe("CameraLiveWorkspace", () => {
       ),
     );
   });
+
+  it("renders the native object class and anonymous track id from Edge telemetry", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const resource = input.toString();
+      if (resource.endsWith("/status")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              status: "online",
+              credentials_configured: true,
+              people: { visible: 0, entries: 0, exits: 0, occupancy: 0 },
+              vehicles: {
+                visible: 1,
+                by_class: { bus: 1 },
+                by_class_direction: {},
+              },
+              boxes: [
+                {
+                  class_name: "bus",
+                  original_model_class: "bus",
+                  track_id: 41,
+                  confidence: 0.87,
+                  box: { x1: 0.1, y1: 0.2, x2: 0.4, y2: 0.8 },
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+        );
+      }
+      return Promise.resolve(new Response(null, { status: 404 }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      render(<CameraLiveWorkspace camera={camera} canEdit />);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Open live counting workspace" }),
+      );
+      fireEvent.change(screen.getByLabelText("Local Edge token"), {
+        target: { value: "local-test-token" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Connect preview" }));
+
+      expect(await screen.findByText(/BUS · B-41 · 87%/)).toBeInTheDocument();
+      expect(
+        screen.getByText("Vehicles visible").nextSibling,
+      ).toHaveTextContent("1");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

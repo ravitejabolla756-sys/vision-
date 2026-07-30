@@ -137,7 +137,7 @@ def test_ffmpeg_reader_sets_io_timeout_and_cleans_up_process(
         probe=SimpleNamespace(width=2, height=2),  # type: ignore[arg-type]
     )
 
-    assert "-rw_timeout" in seen["args"]
+    assert "-timeout" in seen["args"]
     assert "7000000" in seen["args"]
     assert seen["stderr"] == subprocess.DEVNULL
     assert reader.process_running()

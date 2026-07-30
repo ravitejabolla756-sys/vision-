@@ -1,5 +1,12 @@
 # VisionGuard AI - Backend Schema & Data Models
 
+> [!IMPORTANT]
+> **Vision OS V2 transition notice (29 July 2026):** This June 2026 document is
+> historical planning material, not a current capability, price, accuracy, provider,
+> compliance or launch commitment. Current authority is `MVP_SCOPE.md`,
+> `ARCHITECTURE_V1.md`, `API_CONVENTIONS.md`, `SECURITY_RULES.md`,
+> `IMPLEMENTATION_CHECKLIST.md`, `ROADMAP.md` and `VISION_OS_V2_CAPABILITY_AUDIT.md`.
+> V2 contracts are in `VISION_OS_V2_CONTRACTS.md`. Unsupported features remain planned or absent.
 **Version:** 1.0  
 **Date:** June 2026  
 **Database:** PostgreSQL 15  
@@ -13,14 +20,14 @@
 - **3NF compliant** for data integrity
 - **Denormalization** where reads >> writes (event counts, camera status)
 - **Indexes** on frequently queried columns (org_id, timestamp, camera_id)
-- **Partitioning** on `events` table by date (monthly) for 7-year archive
+- **Partitioning:** introduce only after measured volume and query evidence justify it; retention is policy-driven, not a fixed seven-year claim.
 
 ### Data Types
 - **UUIDs** for all primary keys (distributed, non-sequential)
 - **TIMESTAMP** with timezone for all timestamps (UTC)
 - **JSONB** for flexible metadata (detection details, config)
 - **INET** for IP addresses (native PostgreSQL type)
-- **GEOMETRY** for zone polygons (PostGIS extension)
+- **Camera-frame zones:** store normalized image coordinates between 0 and 1; do not use geographic PostGIS polygons.
 
 ### Audit & Compliance
 - **Soft deletes** (deleted_at column) for GDPR compliance

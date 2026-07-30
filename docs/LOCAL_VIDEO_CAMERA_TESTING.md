@@ -106,10 +106,11 @@ Use the Edge Agent CLI to configure and test the stream locally.
 ## 5. ONNX Model Inference Note
 
 > [!IMPORTANT]
-> A local Ultralytics YOLOv8n COCO ONNX model has been configured and its SHA-256,
-> input/output tensors, and CPU ONNX Runtime session have been validated. The model
-> metadata declares AGPL-3.0; commercial deployment requires compliance with that
-> licence or an appropriate commercial licence.
+> A prior local development run used the documented Ultralytics YOLOv8n COCO ONNX
+> reference model and validated its SHA-256, tensor contract, and CPU session. The
+> current Gate 1 doctor run found no configured model, so this is not current runtime
+> evidence. The metadata declares AGPL-3.0; commercial deployment requires compliance
+> with that licence or an appropriate commercial licence.
 >
 > This configuration evidence is not a road-video accuracy result. The complete
 > `road.mp4` MediaMTX stream, tracking, directional-counting, event-delivery, and

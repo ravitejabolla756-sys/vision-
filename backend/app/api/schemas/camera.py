@@ -25,6 +25,16 @@ ZoneKind = Literal[
 ]
 CountingTarget = Literal["people", "vehicles"]
 CountingDirection = Literal["entry", "exit", "forward", "reverse"]
+ObjectClass = Literal[
+    "person",
+    "car",
+    "bus",
+    "van",
+    "truck",
+    "motorcycle",
+    "bicycle",
+]
+ObjectCountingMode = Literal["frame_entry", "line_crossing", "zone_entry"]
 
 FORBIDDEN_CAMERA_FIELD_NAMES = {
     "organization_id",
@@ -41,6 +51,22 @@ FORBIDDEN_CAMERA_FIELD_NAMES = {
     "onvif_password",
     "encrypted_connection_config",
 }
+
+
+def _default_object_counting_modes() -> list[ObjectCountingMode]:
+    return ["line_crossing"]
+
+
+def _default_object_classes() -> list[ObjectClass]:
+    return [
+        "person",
+        "car",
+        "bus",
+        "van",
+        "truck",
+        "motorcycle",
+        "bicycle",
+    ]
 
 
 class SafeCameraRequest(StrictRequestModel):
@@ -132,13 +158,73 @@ class CountingLine(StrictRequestModel):
         return self
 
 
+class ObjectDisplaySettings(StrictRequestModel):
+    show_bounding_boxes: bool = True
+    show_track_trails: bool = False
+    show_counting_line: bool = True
+    show_zones: bool = True
+    show_confidence: bool = True
+    show_track_ids: bool = True
+
+
+class ObjectCountingSettings(StrictRequestModel):
+    counting_enabled: bool = False
+    counting_modes: list[ObjectCountingMode] = Field(
+        default_factory=_default_object_counting_modes, min_length=1, max_length=3
+    )
+    count_classes: list[ObjectClass] = Field(
+        default_factory=_default_object_classes,
+        min_length=1,
+        max_length=7,
+    )
+    confidence_thresholds: dict[ObjectClass, float] = Field(default_factory=dict)
+    minimum_box_areas: dict[ObjectClass, float] = Field(default_factory=dict)
+    lost_track_timeout_seconds: float = Field(default=2.0, ge=0.0, le=60.0)
+    confirmation_hits: int = Field(default=2, ge=1, le=30)
+    class_lock_hits: int = Field(default=3, ge=1, le=30)
+    centroid_history_size: int = Field(default=32, ge=2, le=256)
+    target_inference_fps: float = Field(default=2.0, gt=0.0, le=30.0)
+    frame_border_margin: float = Field(default=0.04, ge=0.0, lt=0.5)
+    frame_inner_margin: float = Field(default=0.08, gt=0.0, lt=0.5)
+    display: ObjectDisplaySettings = Field(default_factory=ObjectDisplaySettings)
+
+    @field_validator("count_classes")
+    @classmethod
+    def unique_classes(cls, value: list[ObjectClass]) -> list[ObjectClass]:
+        if len(set(value)) != len(value):
+            raise ValueError("count_classes must not contain duplicates")
+        return value
+
+    @field_validator("confidence_thresholds")
+    @classmethod
+    def bounded_thresholds(cls, value: dict[ObjectClass, float]) -> dict[ObjectClass, float]:
+        if any(not 0.0 <= threshold <= 1.0 for threshold in value.values()):
+            raise ValueError("confidence thresholds must be between zero and one")
+        return value
+
+    @field_validator("minimum_box_areas")
+    @classmethod
+    def bounded_areas(cls, value: dict[ObjectClass, float]) -> dict[ObjectClass, float]:
+        if any(not 0.0 < area <= 1.0 for area in value.values()):
+            raise ValueError("minimum box areas must be greater than zero and at most one")
+        return value
+
+    @model_validator(mode="after")
+    def ordered_frame_margins(self) -> ObjectCountingSettings:
+        if self.frame_inner_margin <= self.frame_border_margin:
+            raise ValueError("frame_inner_margin must exceed frame_border_margin")
+        return self
+
+
 class CameraCountingConfigRequest(StrictRequestModel):
     lines: list[CountingLine] = Field(max_length=20)
+    settings: ObjectCountingSettings | None = None
 
 
 class CameraCountingConfigResponse(StrictRequestModel):
     camera_id: uuid.UUID
     lines: list[CountingLine]
+    settings: ObjectCountingSettings
 
 
 class ZoneCreateRequest(StrictRequestModel):
@@ -255,8 +341,16 @@ class EdgeConfigCameraZone(StrictRequestModel):
     schedule_config: dict[str, Any] | None = None
 
 
+class EdgeRecordingSettings(StrictRequestModel):
+    enabled: bool
+    segment_duration_seconds: int = Field(ge=2, le=600)
+    retention_days: int = Field(ge=1, le=3650)
+    record_audio: bool
+
+
 class EdgeConfigCamera(StrictRequestModel):
     id: uuid.UUID
+    site_id: uuid.UUID | None
     name: str
     location_name: str | None
     manufacturer: str | None
@@ -268,10 +362,14 @@ class EdgeConfigCamera(StrictRequestModel):
 
     people_intelligence: dict[str, Any] | None = None
     vehicle_intelligence: dict[str, Any] | None = None
+    object_counting: ObjectCountingSettings | None = None
+    recording: EdgeRecordingSettings | None = None
 
 
 class EdgeConfigResponse(StrictRequestModel):
     config_revision: int
+    organization_id: uuid.UUID
+    edge_device_id: uuid.UUID
     unchanged: bool
     edge_device: dict[str, object]
     heartbeat_interval_seconds: int

@@ -1,7 +1,7 @@
-import { OperationsDashboard } from "@/components/operations-dashboard";
 import { requireServerSession } from "@/lib/server-session";
+import { CamerasManager } from "@/components/cameras-manager";
 
 export default async function CamerasPage() {
   const session = await requireServerSession();
-  return <OperationsDashboard initialView="cameras" session={session} />;
+  return <CamerasManager session={session} />;
 }

@@ -277,6 +277,18 @@ export type AlertRule = {
   deactivated_at: string | null;
 };
 
+export type AlertRuleUpdateRequest = {
+  name?: string;
+  minimum_severity?: Severity | null;
+  minimum_confidence?: number | null;
+  cooldown_seconds?: number;
+  camera_ids?: string[];
+  zone_ids?: string[];
+  recipient_user_ids?: string[];
+  channels?: ("in_app" | "email")[];
+  enabled?: boolean;
+};
+
 export type NotificationItem = {
   id: string;
   event_id: string;
@@ -524,4 +536,149 @@ export type EventFeedback = {
   assignment_id: string | null;
   category: EventFeedbackCategory;
   created_at: string;
+};
+
+export type TimelineInterval = {
+  started_at: string;
+  ended_at: string;
+  segment_count: number;
+  byte_size: number;
+  retention_expires_at: string | null;
+};
+
+export type TimelineGap = {
+  started_at: string;
+  ended_at: string;
+  reason:
+    | "not_recorded"
+    | "edge_offline"
+    | "missing_segment"
+    | "expired"
+    | "catalog_unavailable";
+};
+
+export type TimelineAvailability = {
+  organization_id: string;
+  site_id: string;
+  edge_device_id: string;
+  camera_id: string;
+  from_time: string;
+  to_time: string;
+  availability: "none" | "partial" | "complete" | "unknown";
+  intervals: TimelineInterval[];
+  gaps: TimelineGap[];
+  generated_at: string;
+  permissions: {
+    role: Role;
+    can_view_live: boolean;
+    can_view_recordings: boolean;
+    can_export_clips: boolean;
+    can_share_clips: boolean;
+    can_search: boolean;
+    can_manage_monitoring_agents: boolean;
+    can_manage_incidents: boolean;
+    can_view_runtime_telemetry: boolean;
+  };
+  failure: null | { failure_code: string; message: string; retryable: boolean };
+};
+
+export type PlaybackJob = {
+  id: string;
+  camera_id: string;
+  started_at: string;
+  ended_at: string;
+  status:
+    | "REQUESTED"
+    | "CLAIMED"
+    | "PREPARING"
+    | "UPLOADING"
+    | "READY"
+    | "FAILED"
+    | "EXPIRED"
+    | "CANCELLED";
+  package_format: "mp4";
+  playback_expires_at: string;
+  failure_code: string | null;
+  ready_at: string | null;
+  access_url: string | null;
+  access_expires_at: string | null;
+};
+
+export type ClipAsset = {
+  id: string;
+  organization_id: string;
+  camera_id: string;
+  event_id: string | null;
+  requested_by_user_id: string;
+  title: string | null;
+  started_at: string;
+  ended_at: string;
+  status: "pending" | "ready" | "failed" | "expired" | "revoked";
+  content_type: string | null;
+  size_bytes: number | null;
+  checksum_sha256: string | null;
+  retention_expires_at: string | null;
+  revoked_at: string | null;
+  access_url: string | null;
+  access_expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ClipExportJob = {
+  id: string;
+  organization_id: string;
+  site_id: string;
+  edge_device_id: string;
+  camera_id: string;
+  requested_by_user_id: string;
+  idempotency_key: string;
+  title: string | null;
+  started_at: string;
+  ended_at: string;
+  status:
+    | "queued"
+    | "running"
+    | "completed"
+    | "failed"
+    | "cancelled"
+    | "expired";
+  output_clip_id: string | null;
+  output_clip: ClipAsset | null;
+  failure_code:
+    | "edge_offline"
+    | "source_unavailable"
+    | "insufficient_recording"
+    | "export_failed"
+    | null;
+  processing_started_at: string | null;
+  completed_at: string | null;
+  failed_at: string | null;
+  cancelled_at: string | null;
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type RecordingThumbnail = {
+  id: string;
+  camera_id: string;
+  capture_timestamp: string;
+  status: "REQUESTED" | "CLAIMED" | "READY" | "FAILED" | "EXPIRED";
+  width: number;
+  height: number;
+  access_url: string | null;
+  access_expires_at: string | null;
+  failure_code: string | null;
+};
+
+export type EvidenceArchive = {
+  id: string;
+  camera_id: string;
+  clip_id: string;
+  status: "VERIFYING" | "AVAILABLE" | "FAILED";
+  checksum_sha256: string | null;
+  byte_size: number;
+  media_format: string;
+  protection_status: string;
 };

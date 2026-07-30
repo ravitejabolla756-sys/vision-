@@ -1,10 +1,16 @@
 # Production Multi-Camera Edge Deployment
 
+> **Acceptance status (29 July 2026):** This is a target deployment runbook, not
+> production-acceptance evidence. The current host has no configured detector model,
+> is not paired to a backend, and has no NVIDIA runtime. Real multi-camera soak,
+> Docker/MediaMTX, target-camera accuracy, capacity, and recovery acceptance remain
+> blocked.
+
 ## Purpose and safety boundary
 
 This runtime hardens camera transport, inference scheduling, local storage, and cloud delivery. It does not change detector confidence thresholds, persistence rules, or evaluation labels. Continuous RTSP video, RTSP URLs, camera credentials, raw tensors, and full tracking histories stay on the Edge Agent.
 
-The production command is:
+The target runtime command is:
 
 ```powershell
 visionguard-edge serve
@@ -19,7 +25,7 @@ Each selected camera has one isolated capture worker and one FFmpeg child proces
 - one pending frame per camera; a newer frame replaces an older pending frame;
 - stale frames are rejected before inference;
 - pending-camera and total-frame-byte caps enforce backpressure;
-- camera priority is based on configured detection packs, with fire/smoke and fall ahead of lower-criticality packs;
+- camera priority can be based on configured pack policy; references to fire/smoke or fall priorities do not validate or enable those packs;
 - a camera is never inferred concurrently with itself;
 - shared model workers use a bounded per-model semaphore;
 - batch inference remains disabled until a target-hardware benchmark demonstrates a benefit without harmful event delay;
@@ -34,12 +40,30 @@ Profile limits are conservative starting envelopes, not capacity claims. Validat
 
 | Profile | Provider order | Default stream ceiling | Capture / inference FPS | Workers / per-model concurrency | Status |
 |---|---|---:|---:|---:|---|
-| `cpu-development` | CPU | 4 | 2 / 1 | 1 / 1 | Supported; development and low camera count |
-| `intel-openvino` | OpenVINO, CPU | 8 | 3 / 2 | 2 / 2 | Optional; requires ONNX Runtime OpenVINO provider |
-| `nvidia-cuda` | CUDA, CPU | 16 | 4 / 3 | 3 / 2 | Optional; requires compatible ONNX Runtime GPU, CUDA, and cuDNN |
+| `cpu-development` | CPU | 4 | 2 / 1 | 1 / 1 | Selectable development policy; capacity unvalidated |
+| `intel-openvino` | OpenVINO, CPU | 8 | 3 / 2 | 2 / 2 | Selectable policy; current native runtime has no configured model |
+| `nvidia-cuda` | CUDA, CPU | 16 | 4 / 3 | 3 / 2 | Policy only on this host; NVIDIA runtime acceptance blocked |
 | `nvidia-tensorrt-future` | TensorRT, CUDA, CPU | 16 | 4 / 3 | 3 / 2 | Policy only; runtime refuses production use |
 
 `EDGE_AGENT_RTSP_MAX_CONCURRENT_STREAMS` can lower a profile ceiling. It cannot raise the ceiling defined by the selected profile. Provider fallback is explicit and reported by the ONNX runtime. CUDA deployments must assign a per-model GPU arena limit based on the total VRAM budget and number of simultaneously loaded models. Set `EDGE_AGENT_ALLOW_PROVIDER_FALLBACK=false` where silent CPU degradation is unacceptable.
+
+Gate 17.5A additionally provides a replaceable `nvidia_deepstream` metadata
+adapter, but it does not approve the future profile or install DeepStream. The
+selected integration is an independently supervised local service on a
+validated loopback endpoint. Requests contain only camera/frame identifiers,
+capture time, and source dimensions. Responses contain normalized detections
+and anonymous NvDCF tracks. Exact camera/frame/timestamp/model matching prevents
+stale overlays; bounded per-camera circuit backoff isolates failures.
+
+```powershell
+visionguard-edge doctor --nvidia
+```
+
+On non-NVIDIA hosts the expected safe result is NVIDIA unavailable with the
+active ONNX/CPU provider when a valid existing model is configured. A physical
+GPU, supported DeepStream/TensorRT versions, a licensed TAO model, engine
+integrity, camera capacity, FP16/INT8 behavior, and soak/latency evidence remain
+Gate 17.5B acceptance work.
 
 List the compiled profiles without pairing:
 
@@ -52,7 +76,7 @@ visionguard-edge hardware-profiles
 The runtime enforces:
 
 - active-stream, pending-camera, inference-worker, per-model concurrency, frame age, and frame-byte limits;
-- an explicit per-model ONNX CUDA arena cap via `EDGE_AGENT_ONNX_GPU_MEMORY_LIMIT_BYTES`; production CUDA configuration requires it;
+- an explicit per-model ONNX CUDA arena cap via `EDGE_AGENT_ONNX_GPU_MEMORY_LIMIT_BYTES`; deployment-intended CUDA configuration requires it;
 - SQLite WAL and journal limits, an outbox event cap, an outbox byte cap, and bounded delivery batches;
 - media byte, file-count, and free-disk-reserve limits;
 - snapshot-only evidence in this implementation; it does not fabricate clips or continuously record video;

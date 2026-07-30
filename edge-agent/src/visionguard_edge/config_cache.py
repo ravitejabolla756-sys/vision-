@@ -125,10 +125,100 @@ class CachedPeopleIntelligence(BaseModel):
     lines: list[CachedLineCrossing] = Field(default_factory=list)
 
 
+_OBJECT_CLASSES = {
+    "person",
+    "car",
+    "bus",
+    "van",
+    "truck",
+    "motorcycle",
+    "bicycle",
+}
+
+
+def _default_counting_modes() -> list[Literal["frame_entry", "line_crossing", "zone_entry"]]:
+    return ["line_crossing"]
+
+
+class CachedObjectDisplaySettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    show_bounding_boxes: bool = True
+    show_track_trails: bool = False
+    show_counting_line: bool = True
+    show_zones: bool = True
+    show_confidence: bool = True
+    show_track_ids: bool = True
+
+
+class CachedObjectCounting(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    counting_enabled: bool = False
+    counting_modes: list[Literal["frame_entry", "line_crossing", "zone_entry"]] = Field(
+        default_factory=_default_counting_modes, min_length=1, max_length=3
+    )
+    count_classes: list[str] = Field(
+        default_factory=lambda: [
+            "person",
+            "car",
+            "bus",
+            "van",
+            "truck",
+            "motorcycle",
+            "bicycle",
+        ],
+        min_length=1,
+        max_length=7,
+    )
+    confidence_thresholds: dict[str, float] = Field(default_factory=dict)
+    minimum_box_areas: dict[str, float] = Field(default_factory=dict)
+    lost_track_timeout_seconds: float = Field(default=2.0, ge=0.0, le=60.0)
+    confirmation_hits: int = Field(default=2, ge=1, le=30)
+    class_lock_hits: int = Field(default=3, ge=1, le=30)
+    centroid_history_size: int = Field(default=32, ge=2, le=256)
+    target_inference_fps: float = Field(default=2.0, gt=0.0, le=30.0)
+    frame_border_margin: float = Field(default=0.04, ge=0.0, lt=0.5)
+    frame_inner_margin: float = Field(default=0.08, gt=0.0, lt=0.5)
+    display: CachedObjectDisplaySettings = Field(default_factory=CachedObjectDisplaySettings)
+
+    @field_validator("count_classes")
+    @classmethod
+    def validate_count_classes(cls, value: list[str]) -> list[str]:
+        if len(set(value)) != len(value) or any(item not in _OBJECT_CLASSES for item in value):
+            raise ValueError("count_classes must contain unique supported object classes")
+        return value
+
+    @field_validator("confidence_thresholds")
+    @classmethod
+    def validate_thresholds(cls, value: dict[str, float]) -> dict[str, float]:
+        if any(key not in _OBJECT_CLASSES for key in value):
+            raise ValueError("confidence_thresholds contains an unsupported object class")
+        if any(not 0.0 <= threshold <= 1.0 for threshold in value.values()):
+            raise ValueError("confidence thresholds must be between zero and one")
+        return value
+
+    @field_validator("minimum_box_areas")
+    @classmethod
+    def validate_areas(cls, value: dict[str, float]) -> dict[str, float]:
+        if any(key not in _OBJECT_CLASSES for key in value):
+            raise ValueError("minimum_box_areas contains an unsupported object class")
+        if any(not 0.0 < area <= 1.0 for area in value.values()):
+            raise ValueError("minimum box areas must be greater than zero and at most one")
+        return value
+
+    @model_validator(mode="after")
+    def validate_frame_margins(self) -> CachedObjectCounting:
+        if self.frame_inner_margin <= self.frame_border_margin:
+            raise ValueError("frame_inner_margin must exceed frame_border_margin")
+        return self
+
+
 class CachedZone(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     id: str
+    site_id: str | None = None
     name: str
     zone_type: str
     normalized_polygon: list[dict[str, float]]
@@ -172,16 +262,28 @@ class CachedModelAssignment(BaseModel):
         return self
 
 
+class CachedRecordingSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    segment_duration_seconds: int = Field(default=10, ge=2, le=600)
+    retention_days: int = Field(default=30, ge=1, le=3650)
+    record_audio: bool = False
+
+
 class CachedCamera(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: str
+    site_id: str | None = None
     name: str
     location_name: str | None = None
     status: str
     zones: list[CachedZone] = Field(default_factory=list)
     people_intelligence: CachedPeopleIntelligence | None = None
     vehicle_intelligence: CachedVehicleIntelligence | None = None
+    object_counting: CachedObjectCounting | None = None
+    recording: CachedRecordingSettings | None = None
     model_assignments: list[CachedModelAssignment] = Field(default_factory=list)
 
     def live_assignment(self, detection_pack: str) -> CachedModelAssignment | None:
@@ -207,6 +309,8 @@ class EdgeConfigCache(BaseModel):
 
     config_revision: int = Field(ge=0)
     server_time: str
+    organization_id: str | None = None
+    edge_device_id: str | None = None
     cameras: list[CachedCamera] = Field(default_factory=list)
 
 
@@ -266,12 +370,15 @@ class ConfigCacheStore:
     def from_cloud_payload(payload: dict[str, Any]) -> EdgeConfigCache:
         allowed_camera_keys = {
             "id",
+            "site_id",
             "name",
             "location_name",
             "status",
             "zones",
             "people_intelligence",
             "vehicle_intelligence",
+            "object_counting",
+            "recording",
             "model_assignments",
         }
         sanitized_cameras = []
@@ -284,6 +391,8 @@ class ConfigCacheStore:
             {
                 "config_revision": payload["config_revision"],
                 "server_time": payload["server_time"],
+                "organization_id": payload.get("organization_id"),
+                "edge_device_id": payload.get("edge_device_id"),
                 "cameras": sanitized_cameras,
             }
         )

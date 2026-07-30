@@ -20,6 +20,8 @@ node_modules/
 dist/
 build/
 coverage/
+playwright-report/
+test-results/
 *.tsbuildinfo
 
 # IDE and operating system
@@ -43,15 +45,28 @@ temp/
 *.pth
 *.onnx
 *.engine
+*.plan
+*.etlt
+*.tlt
 /models/
 media/
 uploads/
+datasets/
+training-output/
+evaluation-output/
 
 # Local Vision OS test videos
 test videos/
+*.mp4
+*.avi
+*.mov
+*.mkv
 
 # Local Edge Agent AI models
 edge-agent/models/
+edge-agent/datasets/
+edge-agent/training-output/
+edge-agent/reports/nvidia/
 
 # Secrets and certificates
 *.pem

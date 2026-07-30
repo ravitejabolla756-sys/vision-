@@ -2,6 +2,7 @@ import { apiClient, type RequestOptions } from "@/lib/api-client";
 import type { SessionResponse } from "@/types/auth";
 import type {
   AlertRule,
+  AlertRuleUpdateRequest,
   Camera,
   CameraCountingConfig,
   CountingLine,
@@ -29,6 +30,11 @@ import type {
   CopilotSummaryData,
   SafetyEvent,
   StaffMember,
+  TimelineAvailability,
+  PlaybackJob,
+  ClipExportJob,
+  RecordingThumbnail,
+  EvidenceArchive,
   Zone,
   ZoneType,
 } from "@/types/domain";
@@ -353,6 +359,10 @@ export const visionguardApi = {
     recipient_user_ids: string[];
     channels: ("in_app" | "email")[];
   }) => apiClient.post<AlertRule>("/api/v1/alert-rules", body, { csrf: true }),
+  updateAlertRule: (id: string, body: AlertRuleUpdateRequest) =>
+    apiClient.patch<AlertRule>(`/api/v1/alert-rules/${id}`, body, {
+      csrf: true,
+    }),
   setAlertRuleEnabled: (id: string, enabled: boolean) =>
     apiClient.post<AlertRule>(
       `/api/v1/alert-rules/${id}/${enabled ? "reactivate" : "deactivate"}`,
@@ -390,6 +400,65 @@ export const visionguardApi = {
     body: { category: EventFeedbackCategory },
   ) =>
     apiClient.post<EventFeedback>(`/api/v1/events/${eventId}/feedback`, body, {
+      csrf: true,
+    }),
+  timelineAvailability: (
+    cameraId: string,
+    values: { from_time: string; to_time: string },
+  ) =>
+    apiClient.get<TimelineAvailability>(
+      pathWithQuery(
+        `/api/v1/cameras/${cameraId}/timeline-availability`,
+        values,
+      ),
+    ),
+  createPlaybackJob: (
+    cameraId: string,
+    body: {
+      idempotency_key: string;
+      camera_id: string;
+      started_at: string;
+      ended_at: string;
+      package_format: "mp4";
+    },
+  ) =>
+    apiClient.post<PlaybackJob>(
+      `/api/v1/cameras/${cameraId}/playback-jobs`,
+      body,
+      { csrf: true },
+    ),
+  playbackJob: (jobId: string) =>
+    apiClient.get<PlaybackJob>(`/api/v1/playback-jobs/${jobId}`),
+  createClipExportJob: (
+    cameraId: string,
+    body: {
+      idempotency_key: string;
+      camera_id: string;
+      title?: string;
+      started_at: string;
+      ended_at: string;
+    },
+  ) =>
+    apiClient.post<ClipExportJob>(
+      `/api/v1/cameras/${cameraId}/clip-export-jobs`,
+      body,
+      { csrf: true },
+    ),
+  clipExportJob: (jobId: string) =>
+    apiClient.get<ClipExportJob>(`/api/v1/clip-export-jobs/${jobId}`),
+  createRecordingThumbnails: (body: {
+    camera_id: string;
+    from_time: string;
+    to_time: string;
+    interval_seconds: number;
+    width: number;
+    height: number;
+  }) =>
+    apiClient.post<RecordingThumbnail[]>("/api/v1/recording-thumbnails", body, {
+      csrf: true,
+    }),
+  preserveEvidence: (body: { clip_id: string }) =>
+    apiClient.post<EvidenceArchive>("/api/v1/evidence-archives", body, {
       csrf: true,
     }),
 };

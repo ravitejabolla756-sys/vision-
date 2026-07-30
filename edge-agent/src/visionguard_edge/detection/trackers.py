@@ -4,6 +4,8 @@ ByteTrack-compatible tracker implementation.
 
 from __future__ import annotations
 
+import uuid
+
 import numpy as np
 
 from visionguard_edge.detection.contracts import (
@@ -26,13 +28,26 @@ class STrack:
         timestamp: float,
         track_id: int,
         keypoints: tuple[tuple[float, float, float], ...] | None = None,
+        original_model_class: str | None = None,
+        *,
+        minimum_confirmed_hits: int = 1,
+        class_lock_hits: int = 3,
+        centroid_history_size: int = 32,
     ) -> None:
         self.tlbr = np.array(tlbr)
         self.score = score
         self.class_id = class_id
         self.class_name = class_name
+        self.original_model_class = original_model_class or class_name
         self.track_id = track_id
         self.keypoints = keypoints
+        self.minimum_confirmed_hits = minimum_confirmed_hits
+        self.class_lock_hits = class_lock_hits
+        self.centroid_history_size = centroid_history_size
+        self.hit_count = 1
+        self.class_votes: dict[str, int] = {class_name: 1}
+        self.class_locked = class_lock_hits <= 1
+        self.centroid_history: list[tuple[float, float]] = [self._centroid()]
 
         self.is_activated = False
         self.state = 1  # 1: Tracked, 2: Lost, 3: LongLost
@@ -51,11 +66,37 @@ class STrack:
     def mark_tracked(self, new_track: STrack, timestamp: float) -> None:
         self.tlbr = new_track.tlbr
         self.score = new_track.score
+        self.hit_count += 1
+        self.class_votes[new_track.class_name] = self.class_votes.get(new_track.class_name, 0) + 1
+        if not self.class_locked:
+            self.class_name = max(
+                self.class_votes,
+                key=lambda item: (self.class_votes[item], item == self.class_name),
+            )
+            if self.hit_count >= self.class_lock_hits:
+                self.class_locked = True
+        self.original_model_class = new_track.original_model_class
         self.last_seen = timestamp
         self.state = 1
         self.is_activated = True
         self.lost_count = 0
         self.keypoints = new_track.keypoints
+        self.centroid_history.append(self._centroid())
+        if len(self.centroid_history) > self.centroid_history_size:
+            del self.centroid_history[: -self.centroid_history_size]
+
+    @property
+    def confirmed(self) -> bool:
+        return self.hit_count >= self.minimum_confirmed_hits
+
+    def compatible_with(self, other: STrack) -> bool:
+        return _class_group(self.class_name) == _class_group(other.class_name)
+
+    def _centroid(self) -> tuple[float, float]:
+        return (
+            float((self.tlbr[0] + self.tlbr[2]) / 2.0),
+            float((self.tlbr[1] + self.tlbr[3]) / 2.0),
+        )
 
     def predict(self) -> None:
         pass
@@ -72,19 +113,32 @@ class ByteTrackTracker(MultiObjectTracker):
         track_thresh: float = 0.5,
         match_thresh: float = 0.8,
         max_lost_frames: int = 30,
+        camera_id: uuid.UUID | None = None,
+        minimum_confirmed_hits: int = 1,
+        class_lock_hits: int = 3,
+        centroid_history_size: int = 32,
     ) -> None:
+        if minimum_confirmed_hits < 1:
+            raise ValueError("Tracker confirmation hits must be positive.")
+        if class_lock_hits < 1 or centroid_history_size < 1:
+            raise ValueError("Tracker class-lock and history limits must be positive.")
         self.track_thresh = track_thresh
         self.match_thresh = match_thresh
         self.max_lost_frames = max_lost_frames
+        self.camera_id = camera_id
+        self.minimum_confirmed_hits = minimum_confirmed_hits
+        self.class_lock_hits = class_lock_hits
+        self.centroid_history_size = centroid_history_size
 
         self.tracked_stracks: list[STrack] = []
         self.lost_stracks: list[STrack] = []
         self._next_id = 1
 
-    def reset(self) -> None:
+    def reset(self, *, preserve_id_sequence: bool = False) -> None:
         self.tracked_stracks.clear()
         self.lost_stracks.clear()
-        self._next_id = 1
+        if not preserve_id_sequence:
+            self._next_id = 1
 
     def update(
         self, detections: tuple[Detection, ...], timestamp: float
@@ -108,6 +162,10 @@ class ByteTrackTracker(MultiObjectTracker):
                 timestamp,
                 -1,
                 keypoints=det.keypoints,
+                original_model_class=det.original_model_class,
+                minimum_confirmed_hits=self.minimum_confirmed_hits,
+                class_lock_hits=self.class_lock_hits,
+                centroid_history_size=self.centroid_history_size,
             )
 
             if det.confidence >= self.track_thresh:
@@ -219,6 +277,11 @@ class ByteTrackTracker(MultiObjectTracker):
                     first_seen=t.first_seen,
                     last_seen=t.last_seen,
                     keypoints=t.keypoints,
+                    camera_id=self.camera_id,
+                    original_model_class=t.original_model_class,
+                    centroid_history=tuple(t.centroid_history),
+                    confirmed=t.confirmed,
+                    missing_frame_count=t.lost_count,
                 )
             )
         return tuple(states)
@@ -230,6 +293,9 @@ class ByteTrackTracker(MultiObjectTracker):
         dists = np.zeros((len(tracks), len(detections)), dtype=np.float32)
         for i, track in enumerate(tracks):
             for j, det in enumerate(detections):
+                if not track.compatible_with(det):
+                    dists[i, j] = 1.0
+                    continue
                 t_box = track.tlbr
                 d_box = det.tlbr
 
@@ -310,6 +376,21 @@ class FakeTracker(MultiObjectTracker):
                     first_seen=timestamp,
                     last_seen=timestamp,
                     keypoints=det.keypoints,
+                    original_model_class=det.original_model_class,
+                    centroid_history=(
+                        (
+                            (det.bounding_box.x1 + det.bounding_box.x2) / 2.0,
+                            (det.bounding_box.y1 + det.bounding_box.y2) / 2.0,
+                        ),
+                    ),
                 )
             )
         return tuple(states)
+
+
+def _class_group(class_name: str) -> str:
+    if class_name == "person":
+        return "person"
+    if class_name in {"car", "bus", "van", "truck", "motorcycle", "bicycle"}:
+        return "vehicle"
+    return class_name

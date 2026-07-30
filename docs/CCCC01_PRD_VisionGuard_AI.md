@@ -1,8 +1,15 @@
 # VisionGuard AI - Product Requirements Document (PRD)
 
+> [!IMPORTANT]
+> **Vision OS V2 transition notice (29 July 2026):** This June 2026 document is
+> historical planning material, not a current capability, price, accuracy, provider,
+> compliance or launch commitment. Current authority is `MVP_SCOPE.md`,
+> `ARCHITECTURE_V1.md`, `API_CONVENTIONS.md`, `SECURITY_RULES.md`,
+> `IMPLEMENTATION_CHECKLIST.md`, `ROADMAP.md` and `VISION_OS_V2_CAPABILITY_AUDIT.md`.
+> V2 contracts are in `VISION_OS_V2_CONTRACTS.md`. Unsupported features remain planned or absent.
 **Version:** 1.0  
 **Date:** June 2026  
-**Status:** Active Development  
+**Status:** Historical / Superseded
 **Audience:** Product, Engineering, Design
 
 ---
@@ -17,7 +24,7 @@ VisionGuard AI is a B2B SaaS platform that transforms existing CCTV camera infra
 
 **Target:** Indian schools (Phase 1), then factories, retail, and residential in subsequent phases.
 
-**Revenue Model:** Subscription per camera tier (₹999-₹3,499/month) with premium AI packs (₹499-₹2,499/month).
+**Commercial model:** Pricing is not approved. Pilot pricing requires measured hardware, storage, notification, support and installation costs.
 
 ---
 
@@ -44,7 +51,7 @@ VisionGuard AI is a B2B SaaS platform that transforms existing CCTV camera infra
 - **Segment:** K-12 schools, engineering colleges
 - **Geography:** India (tier 1 and 2 cities)
 - **Decision Maker:** Principal, Vice Principal, School Security Head
-- **Budget:** ₹999-₹3,499/month per school
+- **Pricing assumption withdrawn:** use a fixed, scoped pilot package until cost of service is measured.
 - **Typical Setup:** 12-24 cameras (hallways, gates, parking, labs)
 
 **Why schools first:**
@@ -56,7 +63,7 @@ VisionGuard AI is a B2B SaaS platform that transforms existing CCTV camera infra
 
 ### Secondary: Factories & Warehouses (Phase 2)
 - **Segment:** Manufacturing, logistics hubs
-- **Budget:** ₹1,999-₹4,999/month
+- **Pricing assumption withdrawn:** use a fixed, scoped pilot package until cost of service is measured.
 - **Key Features:** PPE compliance, restricted zone access, vehicle tracking
 - **Decision Maker:** Plant manager, Operations head
 
@@ -249,13 +256,13 @@ Beyond security, VisionGuard enables operational insights:
 - **Metric:** Monthly active users per school (>3 staff accessing dashboard weekly)
 
 ### Product Quality
-- **Detection accuracy:** Fight, fire detections at 95%+ accuracy in field tests
+- **Detector acceptance:** report per-agent precision, recall, false alerts per camera-hour, delay and target-hardware latency from licensed annotated evaluation.
 - **Alert relevance:** <2% false alarms per camera per day
 - **Customer satisfaction:** NPS >50, <5% churn rate
 
 ### Revenue
-- **ARR after 12 months:** ₹12-15 lakhs
-- **Average customer value:** ₹4,000/month
+- **Revenue:** not established; do not invent or forecast customer revenue as achieved.
+- **Customer value:** not established until a paid pilot or signed commercial agreement exists.
 - **Expansion revenue:** 30% of customers upgrade to premium packs
 
 ### Market
@@ -278,11 +285,11 @@ Beyond security, VisionGuard enables operational insights:
 
 ## 11. Assumptions
 
-1. Schools have RTSP-compatible cameras (>95% of modern CCTV systems)
+1. Camera and codec compatibility must be assessed per pilot; no universal compatibility percentage is approved.
 2. Schools have stable internet (>5 Mbps upload) for edge computer
 3. Schools have backup power for edge AI computer during outages
 4. Staff check WhatsApp regularly and enable notifications
-5. Privacy concerns are minimal in India vs EU (no explicit consent laws, lower expectations)
+5. Privacy and surveillance risks require purpose limitation, lawful processing, retention, access controls, audit and a correction/redress process in every market.
 
 ---
 

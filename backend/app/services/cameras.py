@@ -27,6 +27,8 @@ from app.api.schemas.camera import (
     EdgeConfigCamera,
     EdgeConfigCameraZone,
     EdgeConfigResponse,
+    EdgeRecordingSettings,
+    ObjectCountingSettings,
     ZoneCreateRequest,
     ZoneKind,
     ZoneResponse,
@@ -34,7 +36,14 @@ from app.api.schemas.camera import (
 )
 from app.core.config import Settings
 from app.db.enums import CameraStatus, PairingStatus, ZoneType
-from app.db.models import Camera, CameraHealthReport, EdgeDevice, Site, Zone
+from app.db.models import (
+    Camera,
+    CameraHealthReport,
+    EdgeDevice,
+    RecordingPolicy,
+    Site,
+    Zone,
+)
 from app.services.audit import AuditService
 from app.services.model_registry import ModelRegistryService
 
@@ -463,8 +472,19 @@ class CameraService:
         vehicles = [
             line.model_dump(mode="json") for line in payload.lines if line.target == "vehicles"
         ]
-        camera.people_intelligence_config = {"lines": people} if people else None
-        camera.vehicle_intelligence_config = {"lines": vehicles} if vehicles else None
+        people_config = dict(camera.people_intelligence_config or {})
+        vehicle_config = dict(camera.vehicle_intelligence_config or {})
+        people_config["lines"] = people
+        vehicle_config["lines"] = vehicles
+        camera.people_intelligence_config = people_config
+        camera.vehicle_intelligence_config = vehicle_config
+        settings = (
+            ObjectCountingSettings.model_validate(camera.object_counting_config or {})
+            if payload.settings is None
+            else payload.settings
+        )
+        if payload.settings is not None:
+            camera.object_counting_config = payload.settings.model_dump(mode="json")
         self._bump_config_revision_for_camera(camera)
         AuditService.record(
             self.session,
@@ -475,7 +495,13 @@ class CameraService:
             entity_type="camera",
             entity_id=camera.id,
             ip_address=ip_address,
-            metadata={"people_lines": len(people), "vehicle_lines": len(vehicles)},
+            metadata={
+                "people_lines": len(people),
+                "vehicle_lines": len(vehicles),
+                "counting_enabled": settings.counting_enabled,
+                "counting_mode_count": len(settings.counting_modes),
+                "count_class_count": len(settings.count_classes),
+            },
         )
         self.session.commit()
         return self._counting_config_response(camera)
@@ -489,7 +515,12 @@ class CameraService:
             raw_lines = config.get("lines", [])
             if isinstance(raw_lines, list):
                 lines.extend(CountingLine.model_validate(item) for item in raw_lines)
-        return CameraCountingConfigResponse(camera_id=camera.id, lines=lines)
+        settings = ObjectCountingSettings.model_validate(camera.object_counting_config or {})
+        return CameraCountingConfigResponse(
+            camera_id=camera.id,
+            lines=lines,
+            settings=settings,
+        )
 
     @staticmethod
     def _edge_intelligence_config(config: dict[str, object] | None) -> dict[str, object] | None:
@@ -498,6 +529,7 @@ class CameraService:
         raw_lines = config.get("lines", [])
         if not isinstance(raw_lines, list):
             return None
+        result = {key: value for key, value in config.items() if key != "lines"}
         edge_lines: list[dict[str, object]] = []
         for raw in raw_lines:
             line = CountingLine.model_validate(raw)
@@ -517,7 +549,8 @@ class CameraService:
                     },
                 }
             )
-        return {"lines": edge_lines}
+        result["lines"] = edge_lines
+        return result
 
     def health_history(
         self, *, organization_id: uuid.UUID, camera_id: uuid.UUID
@@ -563,6 +596,8 @@ class CameraService:
             cameras = [self.edge_config_camera_response(camera) for camera in rows]
         return EdgeConfigResponse(
             config_revision=current_revision,
+            organization_id=device.organization_id,
+            edge_device_id=device.id,
             unchanged=unchanged,
             edge_device={"id": str(device.id), "display_name": device.name},
             heartbeat_interval_seconds=self.settings.edge_heartbeat_interval_seconds,
@@ -746,8 +781,10 @@ class CameraService:
         ]
         registry = ModelRegistryService(session=self.session)
         assignments = registry.effective_assignments(camera)
+        policy = self._effective_recording_policy(camera)
         return EdgeConfigCamera(
             id=camera.id,
+            site_id=camera.site_id,
             name=camera.name,
             location_name=camera.location_name or camera.location,
             manufacturer=camera.manufacturer,
@@ -755,9 +792,51 @@ class CameraService:
             serial_fingerprint=camera.serial_fingerprint,
             people_intelligence=self._edge_intelligence_config(camera.people_intelligence_config),
             vehicle_intelligence=self._edge_intelligence_config(camera.vehicle_intelligence_config),
+            object_counting=(
+                None
+                if camera.object_counting_config is None
+                else ObjectCountingSettings.model_validate(camera.object_counting_config)
+            ),
+            recording=(
+                None
+                if policy is None
+                else EdgeRecordingSettings(
+                    enabled=policy.enabled,
+                    segment_duration_seconds=policy.segment_duration_seconds,
+                    retention_days=policy.retention_days,
+                    record_audio=policy.record_audio,
+                )
+            ),
             status=cast("CameraHealthStatus", self.effective_camera_status(camera)),
             zones=zones,
             model_assignments=[registry.edge_assignment_response(item) for item in assignments],
+        )
+
+    def _effective_recording_policy(self, camera: Camera) -> RecordingPolicy | None:
+        policies = list(
+            self.session.scalars(
+                select(RecordingPolicy)
+                .where(
+                    RecordingPolicy.organization_id == camera.organization_id,
+                    RecordingPolicy.enabled.is_(True),
+                    or_(
+                        RecordingPolicy.camera_id == camera.id,
+                        RecordingPolicy.site_id == camera.site_id,
+                        (RecordingPolicy.camera_id.is_(None) & RecordingPolicy.site_id.is_(None)),
+                    ),
+                )
+                .order_by(RecordingPolicy.updated_at.desc(), RecordingPolicy.id.asc())
+            )
+        )
+        for policy in policies:
+            if policy.camera_id == camera.id:
+                return policy
+        for policy in policies:
+            if camera.site_id is not None and policy.site_id == camera.site_id:
+                return policy
+        return next(
+            (policy for policy in policies if policy.camera_id is None and policy.site_id is None),
+            None,
         )
 
     def _get_site(self, *, organization_id: uuid.UUID, site_id: uuid.UUID | None) -> Site | None:

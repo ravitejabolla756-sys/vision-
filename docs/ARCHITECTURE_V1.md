@@ -70,6 +70,86 @@ Redis must not be the durable source of truth for events, users, permissions, ca
 - Maintains local offline cache and retries safely.
 - Sends device and camera heartbeat status.
 
+### Phase 17 Multi-Class Counting Extension
+
+Phase 17 extends the same Edge Agent and does not create a second application or
+cloud video pipeline.
+
+- The approved local ONNX detector emits vendor-neutral detections while preserving
+  the original model class.
+- Per-camera tracker instances keep anonymous IDs and visit state isolated between
+  cameras.
+- Counting maintains separate current occupancy, unique visits, line crossings,
+  and zone entries by class.
+- The capture and inference pipeline uses the existing bounded latest-frame
+  scheduler. Superseded or stale frames are dropped instead of accumulating delay.
+- CPU, Intel OpenVINO, and NVIDIA CUDA profiles remain selectable. GPU acceleration
+  is optional and provider fallback follows the existing explicit policy.
+- RTSP URLs, credentials, raw frames, raw tensors, and continuous video remain on
+  the Edge device.
+
+Gate 17.1 keeps count state in memory and publishes only local safe telemetry.
+Gate 17.2 may add compact durable count events and cloud aggregates through the
+existing authenticated outbox architecture. Gate 17.3 may expose tenant-scoped
+queries and WebSocket metadata. Gate 17.4 supplies annotated accuracy and target
+hardware performance evidence. No later gate begins automatically.
+
+## Gate 17.5 NVIDIA Runtime Boundary
+
+The Edge Agent selects an `ObjectDetector` through a provider factory. Both the
+existing ONNX detector and the optional `NvidiaDeepStreamDetector` normalize
+model output into the same detection contract. When DeepStream is configured,
+an independently supervised local process owns RTSP decode, TAO/TensorRT
+inference, and NvDCF. The Edge Agent exchanges only camera ID, frame ID, capture
+time, source dimensions, detections, and anonymous tracks over a validated
+loopback endpoint. Frame bytes and RTSP credentials are absent from this
+metadata lookup.
+
+DeepStream metadata must match the current camera, frame, dimensions, timestamp,
+and model version. Stale or mismatched metadata is rejected. Failures use
+bounded per-camera backoff, and active provider/fallback state is exposed in
+safe health metadata. Vision OS counting and event rules remain authoritative.
+The production DeepStream process and trained model belong to later gates.
+
+## Gate 17.6 Intel OpenVINO Runtime Boundary
+
+The provider factory may select the native `IntelOpenVinoDetector` using `GPU`,
+`CPU`, or `AUTO`. Strict mode compiles the checksum-validated model for exactly
+the requested device and fails startup if that device is unavailable. Normal
+mode may try OpenVINO GPU, then OpenVINO CPU, then the existing ONNX CPU runtime.
+The selected execution device and fallback state are part of safe diagnostics.
+
+The `/demo` local analyzer uses this same provider factory. Browser frames stay
+loopback-only. RTSP capture and inference are separate threads joined by one
+latest-frame slot: a new frame replaces an unprocessed frame, stale frames are
+dropped, and frame identifiers bind overlays to inference metadata. One
+per-camera confirmed ByteTrack-compatible tracker feeds the authoritative Phase
+17 counter for visible occupancy, unique visits, and directional crossings.
+
+Generated OpenVINO IR, annotated videos, CSV track logs, and JSON reports remain
+local ignored artifacts. RTSP URLs, credentials, raw frames, and tensors are not
+included in diagnostics or cloud payloads.
+
+## Phase 18 Copilot Boundary
+
+Deterministic camera intelligence and generative reasoning are separate. The current
+legacy Ollama summary route and optional Gemini notification enrichment are partial
+advisory paths, not the permission-aware Phase 18 implementation:
+
+```mermaid
+flowchart LR
+  RTSP["Edge-only RTSP"] --> CV["Configured local provider; NVIDIA remains unvalidated"]
+  CV --> Rules["Vision OS tracking, counting, and event rules"]
+  Rules --> Data["Tenant-scoped Vision OS data"]
+  Data --> Tools["Permission-aware Copilot tools (planned)"]
+  Tools --> LLM["Gemini provider (planned)"]
+```
+
+Gemini never directly queries PostgreSQL and never supplies authoritative
+counts. Phase 18 controllers and UI must depend on a provider-neutral Copilot
+service, enforce existing RBAC, validate allowlisted tool inputs/results, and
+distinguish stored facts from model inference.
+
 ## Architecture Diagram
 
 ```mermaid
@@ -134,6 +214,26 @@ The detector interface must return:
 
 This allows future replacement with different model providers or hardware acceleration without rewriting event ingestion, rule evaluation, or dashboard workflows.
 
+Phase 17 class mapping is explicit and reversible. A model class is never silently
+promoted to a more specific class. In particular, a generic `car` detection is not
+reported as `van`; a future van-capable model must document and map its native class.
+
+## Phase 17 Counting State
+
+Gate 17.1 maintains bounded per-camera state:
+
+- confirmed anonymous tracks with stable local IDs
+- globally unique in-memory visit identifiers
+- bounded centroid histories and missing-frame counts
+- current occupancy and cumulative unique visits by class
+- finite normalized line-crossing state
+- normalized polygon zone-entry state
+
+The same confirmed visit is counted once per configured action. Temporary
+occlusion within the configured lost timeout retains the same visit. Track IDs may
+restart after an Edge process restart; persistence across restarts belongs to Gate
+17.2.
+
 ## Scalability Notes
 
 - The modular monolith can scale horizontally behind a load balancer.
@@ -142,3 +242,25 @@ This allows future replacement with different model providers or hardware accele
 - High-volume event tables should be indexed and may later be partitioned by time and organization.
 - Anonymous metric bucket tables should be queried with bounded time ranges and rolled up daily by organization timezone.
 - Edge processing limits cloud bandwidth by uploading only event evidence.
+
+## Vision OS V2 Transformation Boundary
+
+V2 retains the modular monolith and separates three responsibility planes:
+
+- **Target Edge data plane (not a Gate 1 capability claim):** RTSP/ONVIF ingest, bounded recording, decode, inference,
+  anonymous tracking, local metadata/thumbnails, clip generation, retention and
+  store-and-forward queues.
+- **Target cloud control plane (partially implemented):** identity, tenant policy, site hierarchy, device fleet,
+  safe catalogs, events, incidents, workflows, notifications, audit and retention.
+- **Target AI plane (partially implemented):** model registry, signed artifacts, provider selection, assignments,
+  evaluation evidence, runtime telemetry, feedback and controlled rollback.
+
+Continuous camera media remains Edge-local by default. Cloud tables may catalog safe
+segment metadata and store explicitly authorized evidence clips, but may not store
+RTSP credentials, Edge filesystem paths, raw frames or raw tensors.
+
+Gate 1 defines organization-scoped hierarchy, recording, clip, structured-search,
+monitoring-agent, incident/evidence and runtime-telemetry contracts. No V2 route or
+runtime behavior is exposed until its service gate is implemented. The evidence-led
+current-state boundary is maintained in `VISION_OS_V2_CAPABILITY_AUDIT.md` and
+`VISION_OS_V2_CLAIMS_REGISTER.md`.

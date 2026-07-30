@@ -6,6 +6,7 @@ Uses the ONNX Runtime adapter and pre/post-processing utilities.
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 
 import numpy as np
 
@@ -13,6 +14,7 @@ from visionguard_edge.detection.contracts import (
     BoundingBox,
     Detection,
     DetectorInferenceError,
+    DetectorProviderStatus,
     FramePacket,
     InferenceResult,
     ModelDescriptor,
@@ -154,6 +156,47 @@ class OnnxObjectDetector(ObjectDetector):
     def version(self) -> str:
         return self._descriptor.model_version
 
+    @property
+    def provider_name(self) -> str:
+        selected = self._runtime.get_info().get("selected_provider")
+        return {
+            "CPUExecutionProvider": "onnx_cpu",
+            "OpenVINOExecutionProvider": "onnx_openvino",
+            "CUDAExecutionProvider": "onnx_cuda",
+            "TensorrtExecutionProvider": "onnx_tensorrt",
+        }.get(str(selected), "existing_onnx")
+
+    @property
+    def provider_status(self) -> DetectorProviderStatus:
+        runtime = self._runtime.get_info()
+        selected_provider = str(runtime.get("selected_provider", ""))
+        device = {
+            "CPUExecutionProvider": "CPU",
+            "OpenVINOExecutionProvider": "OPENVINO",
+            "CUDAExecutionProvider": "CUDA",
+            "TensorrtExecutionProvider": "TENSORRT",
+        }.get(selected_provider)
+        runtime_label = {
+            "CPUExecutionProvider": "ONNX Runtime CPU",
+            "OpenVINOExecutionProvider": "ONNX Runtime OpenVINO",
+            "CUDAExecutionProvider": "ONNX Runtime CUDA",
+            "TensorrtExecutionProvider": "ONNX Runtime TensorRT",
+        }.get(selected_provider)
+        return DetectorProviderStatus(
+            configured_provider="existing_onnx",
+            active_provider=self.provider_name,
+            available=runtime.get("status") == "ready",
+            fallback_used=bool(runtime.get("fallback_used", False)),
+            reason=None if runtime.get("status") == "ready" else "onnx_runtime_unavailable",
+            model_name=self.name,
+            model_version=self.version,
+            supported_classes=("person", "bicycle", "car", "motorcycle", "bus", "truck"),
+            unsupported_classes=("van", "scooter", "auto_rickshaw", "mini_truck"),
+            device=device,
+            runtime_label=runtime_label,
+            input_resolution=(self._descriptor.input_width, self._descriptor.input_height),
+        )
+
     def load(self) -> None:
         """Load and initialize model session."""
         self._runtime.initialize(self._descriptor)
@@ -287,10 +330,23 @@ class OnnxObjectDetector(ObjectDetector):
                     class_name=coco_class_name(int(cid)),
                     confidence=float(score),
                     bounding_box=norm_box,
+                    original_model_class=coco_class_name(int(cid)),
+                    camera_id=packet.camera_id,
+                    centroid=((x1 + x2) / 2.0, (y1 + y2) / 2.0),
+                    frame_timestamp=packet.captured_at,
+                    captured_at=packet.captured_at,
+                    source_frame_width=packet.width,
+                    source_frame_height=packet.height,
+                    frame_id=packet.sequence_number,
+                    provider_name=self.provider_name,
+                    model_version=self.version,
                 )
             )
 
         duration_ms = (time.perf_counter() - start_time) * 1000.0
+        normalized_detections = tuple(
+            replace(detection, inference_latency_ms=duration_ms) for detection in detections
+        )
 
         return InferenceResult(
             camera_id=packet.camera_id,
@@ -298,5 +354,6 @@ class OnnxObjectDetector(ObjectDetector):
             model_name=self.name,
             model_version=self.version,
             inference_duration_ms=duration_ms,
-            detections=tuple(detections),
+            detections=normalized_detections,
+            provider_name=self.provider_name,
         )

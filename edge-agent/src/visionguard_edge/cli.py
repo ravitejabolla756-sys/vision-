@@ -27,6 +27,10 @@ from visionguard_edge.config_cache import (
     ConfigCacheStore,
     EdgeConfigCache,
 )
+from visionguard_edge.counting_evaluation import (
+    CountingEvaluationError,
+    run_counting_video_evaluation,
+)
 from visionguard_edge.credentials import (
     CameraCredentialStatus,
     CredentialConfigurationError,
@@ -44,6 +48,7 @@ from visionguard_edge.demo import (
     load_approved_demo_manifest,
 )
 from visionguard_edge.detection.contracts import DetectorError
+from visionguard_edge.detectors.factory import select_object_detector
 from visionguard_edge.evaluation.runner import EvaluationError, run_offline_evaluation
 from visionguard_edge.event_outbox import (
     EventOutbox,
@@ -51,13 +56,15 @@ from visionguard_edge.event_outbox import (
     QueuedEvent,
     default_outbox_path,
 )
-from visionguard_edge.hardware import hardware_profiles
+from visionguard_edge.hardware import hardware_profile, hardware_profiles
 from visionguard_edge.identity import (
     AlreadyPairedError,
     DeviceIdentity,
     IdentityError,
     IdentityStore,
 )
+from visionguard_edge.local_analyzer import LocalAnalyzerServerError, run_local_analyzer
+from visionguard_edge.local_analyzer_engine import LocalAnalyzerConfigurationError
 from visionguard_edge.local_control import LocalControlServer
 from visionguard_edge.logging import configure_logging
 from visionguard_edge.metrics_outbox import (
@@ -66,6 +73,11 @@ from visionguard_edge.metrics_outbox import (
     QueuedMetric,
     default_metrics_outbox_path,
 )
+from visionguard_edge.nvidia_capabilities import detect_nvidia_capabilities
+from visionguard_edge.openvino_capabilities import detect_openvino_capabilities
+from visionguard_edge.recording.catalog import RecordingCatalogue
+from visionguard_edge.recording.retention import RecordingRetention
+from visionguard_edge.recording.storage import available_storage_bytes, prepare_recording_root
 from visionguard_edge.rtsp import FFmpegStreamReader, StreamReaderError, ffmpeg_available
 from visionguard_edge.runtime import HeartbeatRunner
 from visionguard_edge.runtime_factory import (
@@ -97,6 +109,18 @@ def build_parser() -> argparse.ArgumentParser:
     soak_parser.add_argument(
         "--confirm-opt-in", action="store_true", help="Confirm use of configured local cameras"
     )
+    analyzer_parser = subparsers.add_parser(
+        "local-analyzer",
+        help="Run the standalone loopback-only selected-provider video analyzer",
+    )
+    analyzer_parser.add_argument("--host", default="127.0.0.1")
+    analyzer_parser.add_argument("--port", type=int, default=8766)
+    analyzer_parser.add_argument(
+        "--allowed-origin",
+        action="append",
+        default=[],
+        help="Exact browser origin; repeat to allow more than one local origin",
+    )
 
     pair_parser = subparsers.add_parser("pair", help="Pair this agent with an organization")
     pair_parser.add_argument("--name", default=socket.gethostname(), help="Device display name")
@@ -112,6 +136,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     subparsers.add_parser("status", help="Show safe local and cloud device status")
+    subparsers.add_parser(
+        "recording-status",
+        help="Show safe local rolling-recording catalogue and storage status",
+    )
+    retention_parser = subparsers.add_parser(
+        "recording-retention",
+        help="Inspect bounded retention decisions without deleting media",
+    )
+    retention_parser.add_argument("--dry-run", action="store_true", required=True)
     heartbeat_parser = subparsers.add_parser("heartbeat", help="Send an authenticated heartbeat")
     heartbeat_parser.add_argument("--once", action="store_true", required=True)
     subparsers.add_parser("run", help="Run the heartbeat loop")
@@ -150,7 +183,19 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Probe/start without reading frames",
     )
-    subparsers.add_parser("doctor", help="Run local Edge Agent diagnostics without secrets")
+    doctor_parser = subparsers.add_parser(
+        "doctor", help="Run local Edge Agent diagnostics without secrets"
+    )
+    doctor_parser.add_argument(
+        "--nvidia",
+        action="store_true",
+        help="Include local NVIDIA, CUDA, TensorRT, DeepStream, and provider diagnostics",
+    )
+    doctor_parser.add_argument(
+        "--openvino",
+        action="store_true",
+        help="Include local Intel OpenVINO devices and selected-provider diagnostics",
+    )
     demo_parser = subparsers.add_parser(
         "run-demo",
         help="Replay annotations from a checksum-approved local Demo video",
@@ -200,6 +245,26 @@ def build_parser() -> argparse.ArgumentParser:
     metrics_parser.add_argument("--base-value", type=int, default=5)
     subparsers.add_parser("metrics-queue", help="List local queued simulated metrics")
     subparsers.add_parser("flush-metrics", help="Retry pending simulated metrics")
+    counting_evaluation = subparsers.add_parser(
+        "evaluate-counting",
+        help="Run real local detection, tracking, and counting on a video",
+    )
+    counting_evaluation.add_argument("--video", type=Path, required=True)
+    counting_evaluation.add_argument("--output", type=Path, required=True)
+    counting_evaluation.add_argument(
+        "--provider",
+        choices=("onnx_cpu", "openvino"),
+        required=True,
+    )
+    counting_evaluation.add_argument("--device", choices=("CPU", "GPU", "AUTO"), default="CPU")
+    counting_evaluation.add_argument("--strict-provider", action="store_true")
+    counting_evaluation.add_argument(
+        "--profile",
+        choices=("standard", "traffic", "distant_people", "indoor", "custom"),
+        default="standard",
+    )
+    counting_evaluation.add_argument("--inference-fps", type=float, default=2.0)
+    counting_evaluation.add_argument("--max-frames", type=int)
     _add_evaluation_parser(subparsers)
     return parser
 
@@ -276,6 +341,91 @@ def main() -> int:
 
     settings = get_settings()
     configure_logging(settings.log_level)
+    if args.command == "local-analyzer":
+        origins = set(args.allowed_origin) or {
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+        }
+        try:
+            return run_local_analyzer(
+                settings,
+                host=args.host,
+                port=args.port,
+                allowed_origins=origins,
+            )
+        except (
+            LocalAnalyzerConfigurationError,
+            LocalAnalyzerServerError,
+            DetectorError,
+        ) as exc:
+            _print_error(str(exc))
+            return 2
+    if args.command == "evaluate-counting":
+        try:
+            counting_report = run_counting_video_evaluation(
+                settings=settings,
+                video_path=args.video,
+                output_directory=args.output,
+                provider=args.provider,
+                device=args.device,
+                strict_provider=args.strict_provider,
+                profile=args.profile,
+                inference_fps=args.inference_fps,
+                max_frames=args.max_frames,
+            )
+        except (CountingEvaluationError, LocalAnalyzerConfigurationError, DetectorError) as exc:
+            _print_error(str(exc))
+            return 2
+        _print_json(
+            {
+                "status": "complete",
+                "selected_provider": counting_report["selected_provider"],
+                "artifacts": counting_report["artifacts"],
+            }
+        )
+        return 0
+
+    if args.command in {"recording-status", "recording-retention"}:
+        event_path = settings.outbox_path or default_outbox_path()
+        catalogue_path = (
+            settings.recording_catalogue_path or event_path.parent / "recording-catalogue.sqlite3"
+        )
+        root = prepare_recording_root(settings.recording_root or event_path.parent / "recordings")
+        catalogue = RecordingCatalogue(catalogue_path)
+        free_bytes, total_bytes = available_storage_bytes(root)
+        if args.command == "recording-status":
+            _print_json(
+                {
+                    "recording_enabled": settings.recording_enabled,
+                    "catalogue": catalogue.stats(),
+                    "available_storage_bytes": free_bytes,
+                    "configured_storage_bytes": total_bytes,
+                    "storage_reserve_bytes": settings.recording_storage_reserve_bytes,
+                    "storage_reserve_met": (free_bytes >= settings.recording_storage_reserve_bytes),
+                }
+            )
+            return 0
+        retention = RecordingRetention(
+            root=root,
+            catalogue=catalogue,
+            reserve_bytes=settings.recording_storage_reserve_bytes,
+            batch_size=settings.recording_retention_batch_size,
+        )
+        _print_json(
+            {
+                "dry_run": True,
+                "decisions": [
+                    {
+                        "segment_id": item.segment_id,
+                        "byte_size": item.byte_size,
+                        "reason": item.reason,
+                    }
+                    for item in retention.apply(dry_run=True)
+                ],
+            }
+        )
+        return 0
+
     store, client, config_cache = _components(settings)
     event_outbox_path = settings.outbox_path or default_outbox_path()
     metrics_outbox_path = settings.metrics_outbox_path or default_metrics_outbox_path()
@@ -314,25 +464,48 @@ def main() -> int:
                     backend_reachable = True
                 except (EdgeClientError, IdentityError):
                     backend_reachable = False
-            _print_json(
-                {
-                    "status": "ok",
-                    "ffmpeg": ffmpeg_available(settings.ffmpeg_path, settings.ffprobe_path),
-                    "credential_store": {
-                        "ready": credential_ready,
-                        "error": credential_error,
-                        "path": str(
-                            settings.credential_store_path or default_credential_store_path()
+            report: dict[str, object] = {
+                "status": "ok",
+                "ffmpeg": ffmpeg_available(settings.ffmpeg_path, settings.ffprobe_path),
+                "credential_store": {
+                    "ready": credential_ready,
+                    "error": credential_error,
+                    "path": str(settings.credential_store_path or default_credential_store_path()),
+                },
+                "identity": {"paired": store.exists(), "path": str(store.path)},
+                "config_cache": {
+                    "exists": config_cache.exists(),
+                    "path": str(config_cache.path),
+                },
+                "backend": {"reachable": backend_reachable},
+            }
+            if args.nvidia or args.openvino:
+                profile = hardware_profile(settings.hardware_profile)
+                selection = select_object_detector(
+                    settings,
+                    candidate_confidence_floor=max(
+                        settings.ai_candidate_confidence_floor,
+                        min(
+                            settings.ai_confidence_threshold,
+                            settings.ai_vehicle_confidence_threshold,
                         ),
-                    },
-                    "identity": {"paired": store.exists(), "path": str(store.path)},
-                    "config_cache": {
-                        "exists": config_cache.exists(),
-                        "path": str(config_cache.path),
-                    },
-                    "backend": {"reachable": backend_reachable},
-                }
-            )
+                    ),
+                    profile_provider_order=profile.provider_priority,
+                )
+                report["detector_provider"] = selection.status.safe_metadata()
+                if args.nvidia:
+                    report["nvidia"] = detect_nvidia_capabilities(
+                        active_detector_provider=selection.status.active_provider
+                    ).safe_payload()
+                if args.openvino:
+                    report["openvino"] = detect_openvino_capabilities(
+                        requested_device=settings.openvino_device,
+                        model_path=settings.openvino_model_path or settings.ai_model_path,
+                        model_precision=settings.openvino_model_precision,
+                        active_detector_provider=selection.status.active_provider,
+                        fallback_used=selection.status.fallback_used,
+                    ).safe_payload()
+            _print_json(report)
             return 0
 
         if args.command == "pair":
@@ -502,6 +675,8 @@ def main() -> int:
                 control_server.start()
             try:
                 if args.command == "serve":
+                    if bundle.media_worker is not None:
+                        bundle.media_worker.start()
                     snapshot = bundle.runtime.run(duration_seconds=args.duration_seconds)
                     _print_json({"status": "stopped", **asdict(snapshot)})
                 else:
@@ -519,6 +694,8 @@ def main() -> int:
                 bundle.runtime.shutdown()
                 _print_json({"status": "stopped"})
             finally:
+                if bundle.media_worker is not None:
+                    bundle.media_worker.stop(timeout_seconds=settings.shutdown_timeout_seconds)
                 if control_server is not None:
                     control_server.stop()
             return 0

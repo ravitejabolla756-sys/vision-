@@ -56,6 +56,26 @@ GET    /api/v1/pilot/demo
 POST   /api/v1/edge/demo-sessions/{demo_session_id}/events
 GET    /api/v1/internal/founder-metrics
 ```
+
+## Reserved Phase 18 Copilot Routes
+
+The following route shapes are planned only; Gate 17.5A does not implement or
+expose them:
+
+```text
+POST   /api/v1/copilot/queries
+GET    /api/v1/copilot/queries/{query_id}
+POST   /api/v1/events/{event_id}/copilot-explanations
+```
+
+The existing `/api/v1/events/{event_id}/copilot-summary` route is a legacy,
+opt-in Ollama advisory endpoint; it is not a permission-aware V2 query API.
+
+Future Copilot routes must derive organization and role from authenticated
+context, call allowlisted Vision OS tools rather than a database from the model,
+return sources/time ranges/provider metadata, rate-limit requests, and audit
+authorized event-media disclosure. Numerical values must come from validated
+Vision OS tool results.
 ## Standard Success Response
 
 Use a consistent envelope for JSON responses:
@@ -176,3 +196,23 @@ Rules:
 - Clients cannot subscribe to arbitrary `organization_id` values.
 - WebSocket messages should include stable event names and versioned payloads.
 - Sensitive media URLs must not be broadcast unless access has been authorized and URLs are short-lived.
+
+## Vision OS V2 Contract Lifecycle
+
+Gate 1 reserves, but does not expose, future route families for site hierarchy,
+recording policies and segment catalogs, clips/share links, search jobs, monitoring
+agents, incidents/evidence and runtime telemetry. Reserved shapes and OpenAPI examples
+are documented in `VISION_OS_V2_CONTRACTS.md`.
+
+A route may be added to the application router only when its service implements:
+
+- authenticated tenant derivation and cross-tenant not-found behavior
+- typed input bounds and safe error responses
+- ownership validation for every referenced resource
+- audit and idempotency requirements for its writes
+- retention and authorization rules for any media
+- contract and tenant-isolation tests
+
+`organization_id`, `edge_device_id`, RTSP details, credentials, raw frames and raw
+tensors are never accepted from V2 request bodies when they can be derived from
+authentication or are prohibited entirely.

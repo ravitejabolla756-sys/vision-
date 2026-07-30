@@ -44,6 +44,13 @@ def test_fetch_config_and_atomic_cache_without_credential_duplication(tmp_path: 
                     "name": "Gate 1",
                     "location_name": "Main Gate",
                     "status": "online",
+                    "object_counting": {
+                        "counting_enabled": True,
+                        "counting_modes": ["line_crossing"],
+                        "count_classes": ["person", "car"],
+                        "confidence_thresholds": {"person": 0.4, "car": 0.3},
+                        "target_inference_fps": 2.0,
+                    },
                     "zones": [
                         {
                             "id": "33333333-3333-3333-3333-333333333333",
@@ -70,6 +77,8 @@ def test_fetch_config_and_atomic_cache_without_credential_duplication(tmp_path: 
     assert cached is not None
     assert cached.config_revision == 2
     assert cached.cameras[0].name == "Gate 1"
+    assert cached.cameras[0].object_counting is not None
+    assert cached.cameras[0].object_counting.count_classes == ["person", "car"]
     assert "secret" not in store.path.read_text(encoding="utf-8")
 
 

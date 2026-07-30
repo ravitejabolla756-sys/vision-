@@ -1,12 +1,12 @@
 # VisionGuard AI
 
-VisionGuard AI is a modular-monolith school safety platform with a Next.js web frontend, a FastAPI backend, and a separate Python Edge Agent. The repository currently includes the foundation, staff authentication and organization management, secure Edge device pairing and heartbeat, camera registration, normalized zones, Edge configuration sync, camera-health monitoring, a simulated event/media pipeline, Redis-backed real-time event delivery, alert rules, durable in-app notifications, queued transactional email delivery, and anonymous campus metrics for occupancy, entries, and exits. RTSP processing and AI detection remain intentionally out of scope at this stage.
+VisionGuard AI is a modular-monolith school safety platform with a Next.js web frontend, a FastAPI backend, and a separate Python Edge Agent. The repository currently includes the foundation, staff authentication and organization management, secure Edge device pairing and heartbeat, camera registration, normalized zones, Edge configuration sync, camera-health monitoring, a simulated event/media pipeline, Redis-backed real-time event delivery, alert rules, durable in-app notifications, queued transactional email delivery, and anonymous campus metrics for occupancy, entries, and exits. The Edge Agent also contains local RTSP, detector-provider, tracking, and counting foundations under validation. Their presence does not establish a configured model, accepted camera runtime, detector accuracy, or production readiness.
 
 ## Architecture Summary
 
 - `frontend/`: Next.js App Router application with public login/signup, invitation acceptance, protected operations routes, backend-cookie session integration, CSRF-aware API calls, and authenticated WebSocket resync.
 - `backend/`: FastAPI service with health/readiness, owner registration, staff auth, Edge pairing, camera metadata, normalized zone, Edge config, camera-health, simulated event ingestion, media upload coordination, incident review APIs, alert-rule APIs, notification APIs, anonymous metrics APIs, Resend webhook handling, and authenticated event/notification/metric WebSockets.
-- `edge-agent/`: separate Python package for secure device pairing, encrypted local camera credentials, Edge-only RTSP stream-health ingestion, authenticated heartbeats, safe configuration sync, simulated event submission, simulated aggregate metrics, and durable offline queue retry. It contains no AI integration yet.
+- `edge-agent/`: separate Python package for secure device pairing, encrypted local camera credentials, Edge-only RTSP stream-health ingestion, authenticated heartbeats, safe configuration sync, simulated event submission, simulated aggregate metrics, durable offline queue retry, and local detector/provider foundations. The current runtime still requires an approved checksum-verified local model and environment-specific acceptance.
 - `infrastructure/`: deployment and infrastructure notes for the current phase.
 - `docker-compose.yml`: local development stack for PostgreSQL, Redis, MinIO, backend, and frontend.
 
@@ -64,6 +64,7 @@ make setup
 - `uv run --directory edge-agent visionguard-edge camera-test --camera-id <camera-id>`
 - `uv run --directory edge-agent visionguard-edge streams`
 - `uv run --directory edge-agent visionguard-edge doctor`
+- `uv run --directory edge-agent visionguard-edge local-analyzer`
 - `uv run --directory edge-agent visionguard-edge simulate-event --event-type intrusion`
 - `uv run --directory edge-agent visionguard-edge event-queue`
 - `uv run --directory edge-agent visionguard-edge flush-events`
@@ -125,3 +126,4 @@ make setup
 - Anonymous occupancy, entry, and exit metrics are documented in [`docs/CAMPUS_METRICS.md`](docs/CAMPUS_METRICS.md).
 - Frontend/backend integration is documented in [`docs/FRONTEND_INTEGRATION.md`](docs/FRONTEND_INTEGRATION.md).
 - Secure Edge-only RTSP ingestion and local camera credentials are documented in [`docs/EDGE_RTSP.md`](docs/EDGE_RTSP.md).
+- The pairing-free loopback video analyzer used by `/demo` is documented in [`docs/LOCAL_VIDEO_ANALYZER.md`](docs/LOCAL_VIDEO_ANALYZER.md).

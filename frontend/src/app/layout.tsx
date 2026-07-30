@@ -1,11 +1,20 @@
 import type { Metadata } from "next";
+import { Inter } from "next/font/google";
 import "./globals.css";
 
-import { SiteNav } from "@/components/site-nav";
+import { getServerSession } from "@/lib/server-session";
+import { AppShell } from "@/components/app-shell";
+
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
-  title: "VisionGuard AI",
-  description: "VisionGuard AI foundation web application",
+  title: "Vision OS - School Safety Platform",
+  description:
+    "Edge-local camera intelligence and safety operations platform under active development",
 };
 
 export default async function RootLayout({
@@ -13,13 +22,18 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const session = await getServerSession();
+
   return (
-    <html lang="en">
-      <body>
-        <div className="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-4 py-6 sm:px-6 lg:px-8">
-          <SiteNav />
-          <main className="flex-1 py-8">{children}</main>
-        </div>
+    <html lang="en" className={inter.variable}>
+      <body data-theme="light" className="min-h-screen bg-mist text-ink">
+        {session ? (
+          <AppShell session={session}>{children}</AppShell>
+        ) : (
+          <div className="flex min-h-screen flex-col justify-between">
+            <main className="flex-1">{children}</main>
+          </div>
+        )}
       </body>
     </html>
   );

@@ -7,6 +7,17 @@ from app.db.models.edge_pairing_code import EdgePairingCode
 from app.db.models.event import Event
 from app.db.models.event_action import EventAction
 from app.db.models.event_media import EventMedia
+from app.db.models.investigation import (
+    Incident,
+    IncidentEvidence,
+    MonitoringAgent,
+    MonitoringAgentAssignment,
+    MonitoringAgentDeployment,
+    MonitoringAgentVersion,
+    RuntimeTelemetrySample,
+    SearchJob,
+    SearchResult,
+)
 from app.db.models.metric import MetricBucket, MetricDailyRollup, MetricDirtyDay
 from app.db.models.model_registry import (
     EventFeedback,
@@ -33,6 +44,18 @@ from app.db.models.pilot import (
     PilotOperatorActivity,
     PilotWorkspace,
 )
+from app.db.models.platform_hierarchy import Area, Building, Floor
+from app.db.models.recording import (
+    Clip,
+    ClipExportJob,
+    ClipShareLink,
+    EvidenceArchive,
+    RecordingGap,
+    RecordingPlaybackJob,
+    RecordingPolicy,
+    RecordingSegment,
+    RecordingThumbnail,
+)
 from app.db.models.refresh_token import RefreshToken
 from app.db.models.staff_invitation import StaffInvitation
 from app.db.models.user import User
@@ -54,6 +77,27 @@ __all__ = [
     "MetricBucket",
     "MetricDailyRollup",
     "MetricDirtyDay",
+    "Area",
+    "Building",
+    "Floor",
+    "Clip",
+    "ClipExportJob",
+    "ClipShareLink",
+    "EvidenceArchive",
+    "RecordingGap",
+    "RecordingPlaybackJob",
+    "RecordingPolicy",
+    "RecordingSegment",
+    "RecordingThumbnail",
+    "SearchJob",
+    "SearchResult",
+    "MonitoringAgent",
+    "MonitoringAgentVersion",
+    "MonitoringAgentAssignment",
+    "MonitoringAgentDeployment",
+    "Incident",
+    "IncidentEvidence",
+    "RuntimeTelemetrySample",
     "EventFeedback",
     "ModelDeploymentAssignment",
     "ModelPerformanceReport",

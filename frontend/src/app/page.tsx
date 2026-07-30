@@ -38,9 +38,11 @@ export default async function HomePage() {
       <div className="rounded-lg border border-slate-200 bg-slate-900 p-8 text-slate-100 shadow-sm">
         <h2 className="text-lg font-semibold">Current status</h2>
         <p className="mt-3 text-sm leading-6 text-slate-300">
-          RTSP ingestion and real AI detection are intentionally outside this
-          frontend integration phase. The dashboard uses backend APIs and
-          authenticated WebSocket resynchronization for completed MVP surfaces.
+          The authenticated dashboard reads tenant-scoped metadata and recorded
+          Edge events from cloud APIs. The separate local analyzer at /demo
+          sends user-selected frames only to a service on 127.0.0.1; it does not
+          make this dashboard a cloud-video, recording, or playback surface.
+          RTSP credentials and raw camera frames remain Edge-local.
         </p>
       </div>
     </section>

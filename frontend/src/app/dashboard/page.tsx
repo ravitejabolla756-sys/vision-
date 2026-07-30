@@ -1,7 +1,7 @@
-import { OperationsDashboard } from "@/components/operations-dashboard";
 import { requireServerSession } from "@/lib/server-session";
+import { DashboardOverview } from "@/components/dashboard-overview";
 
 export default async function DashboardPage() {
   const session = await requireServerSession();
-  return <OperationsDashboard initialView="overview" session={session} />;
+  return <DashboardOverview session={session} />;
 }

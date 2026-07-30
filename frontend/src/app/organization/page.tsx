@@ -1,7 +1,7 @@
-import { OperationsDashboard } from "@/components/operations-dashboard";
 import { requireServerSession } from "@/lib/server-session";
+import { SettingsView } from "@/components/settings-view";
 
 export default async function OrganizationPage() {
   const session = await requireServerSession();
-  return <OperationsDashboard initialView="organization" session={session} />;
+  return <SettingsView session={session} />;
 }

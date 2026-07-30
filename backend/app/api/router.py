@@ -16,6 +16,7 @@ from app.api.routes.organizations import router as organizations_router
 from app.api.routes.pilot import internal_router as internal_pilot_router
 from app.api.routes.pilot import router as pilot_router
 from app.api.routes.realtime import router as realtime_router
+from app.api.routes.recordings import router as recordings_router
 from app.api.routes.staff import router as staff_router
 from app.api.routes.webhooks import router as webhooks_router
 
@@ -36,5 +37,6 @@ api_router.include_router(organizations_router)
 api_router.include_router(pilot_router)
 api_router.include_router(internal_pilot_router)
 api_router.include_router(realtime_router)
+api_router.include_router(recordings_router)
 api_router.include_router(staff_router)
 api_router.include_router(webhooks_router)

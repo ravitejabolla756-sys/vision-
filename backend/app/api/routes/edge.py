@@ -35,6 +35,16 @@ from app.api.schemas.event import (
 )
 from app.api.schemas.metrics import EdgeMetricBatchRequest, EdgeMetricBatchResponse
 from app.api.schemas.model_registry import PerformanceReportRequest, PerformanceReportResponse
+from app.api.schemas.v2_recording import (
+    ClipExportJobResponse,
+    EdgeJobStateRequest,
+    EdgeMediaJobBatchResponse,
+    EdgeMediaJobCompleteRequest,
+    EdgeRecordingSegmentBatchRequest,
+    EdgeRecordingSegmentBatchResponse,
+    PlaybackJobResponse,
+    ThumbnailResponse,
+)
 from app.core.config import Settings, get_settings
 from app.db.session import get_db_session
 from app.services.cameras import CameraService
@@ -43,6 +53,8 @@ from app.services.events import EventService
 from app.services.metrics import MetricService
 from app.services.model_performance import ModelPerformanceService
 from app.services.pilot import PilotService
+from app.services.recordings import RecordingPlaybackService, RecordingSegmentService
+from app.services.storage import S3ObjectStorage
 
 API_V1_PREFIX = get_settings().api_v1_prefix
 router = APIRouter(prefix=f"{API_V1_PREFIX}/edge", tags=["edge"])
@@ -60,6 +72,23 @@ def get_camera_service(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> CameraService:
     return CameraService(session=session, settings=settings)
+
+
+def get_recording_segment_service(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> RecordingSegmentService:
+    return RecordingSegmentService(session=session)
+
+
+def get_recording_playback_service(
+    session: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> RecordingPlaybackService:
+    return RecordingPlaybackService(
+        session=session,
+        settings=settings,
+        storage=S3ObjectStorage(settings=settings),
+    )
 
 
 def get_pilot_service(
@@ -137,6 +166,60 @@ def post_edge_camera_health(
     service: Annotated[CameraService, Depends(get_camera_service)],
 ) -> dict[str, Any]:
     response = service.record_edge_health(device=edge_auth.device, payload=payload)
+    return success_response(response.model_dump(mode="json"))
+
+
+@router.post(
+    "/recording-segments",
+    response_model=SuccessEnvelope[EdgeRecordingSegmentBatchResponse],
+)
+def ingest_recording_segments(
+    payload: EdgeRecordingSegmentBatchRequest,
+    edge_auth: Annotated[EdgeAuthContext, Depends(get_current_edge_device)],
+    service: Annotated[RecordingSegmentService, Depends(get_recording_segment_service)],
+) -> dict[str, Any]:
+    response = service.ingest_edge_segments(device=edge_auth.device, payload=payload)
+    return success_response(response.model_dump(mode="json"))
+
+
+@router.get(
+    "/recording-media-jobs",
+    response_model=SuccessEnvelope[EdgeMediaJobBatchResponse],
+)
+def list_edge_recording_media_jobs(
+    edge_auth: Annotated[EdgeAuthContext, Depends(get_current_edge_device)],
+    service: Annotated[RecordingPlaybackService, Depends(get_recording_playback_service)],
+    limit: int = 10,
+) -> dict[str, Any]:
+    response = service.edge_jobs(device=edge_auth.device, limit=min(max(limit, 1), 50))
+    return success_response(response.model_dump(mode="json"))
+
+
+@router.post(
+    "/recording-media-jobs/{job_id}/state",
+    response_model=SuccessEnvelope[PlaybackJobResponse | ThumbnailResponse | ClipExportJobResponse],
+)
+def update_edge_recording_media_job_state(
+    job_id: uuid.UUID,
+    payload: EdgeJobStateRequest,
+    edge_auth: Annotated[EdgeAuthContext, Depends(get_current_edge_device)],
+    service: Annotated[RecordingPlaybackService, Depends(get_recording_playback_service)],
+) -> dict[str, Any]:
+    response = service.update_edge_job(device=edge_auth.device, job_id=job_id, payload=payload)
+    return success_response(response.model_dump(mode="json"))
+
+
+@router.post(
+    "/recording-media-jobs/{job_id}/complete",
+    response_model=SuccessEnvelope[PlaybackJobResponse | ThumbnailResponse | ClipExportJobResponse],
+)
+def complete_edge_recording_media_job(
+    job_id: uuid.UUID,
+    payload: EdgeMediaJobCompleteRequest,
+    edge_auth: Annotated[EdgeAuthContext, Depends(get_current_edge_device)],
+    service: Annotated[RecordingPlaybackService, Depends(get_recording_playback_service)],
+) -> dict[str, Any]:
+    response = service.complete_edge_job(device=edge_auth.device, job_id=job_id, payload=payload)
     return success_response(response.model_dump(mode="json"))
 
 

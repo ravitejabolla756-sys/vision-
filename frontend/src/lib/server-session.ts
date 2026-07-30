@@ -18,12 +18,19 @@ export async function getServerSession(): Promise<SessionUser | null> {
     return null;
   }
 
-  const response = await fetch(`${SERVER_API_BASE_URL}/api/v1/auth/me`, {
-    headers: {
-      cookie: cookieHeader,
-    },
-    cache: "no-store",
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${SERVER_API_BASE_URL}/api/v1/auth/me`, {
+      headers: {
+        cookie: cookieHeader,
+      },
+      cache: "no-store",
+    });
+  } catch {
+    // Public and local-only routes must remain available during a backend outage.
+    // Protected routes still redirect because requireServerSession receives null.
+    return null;
+  }
 
   if (!response.ok) {
     return null;

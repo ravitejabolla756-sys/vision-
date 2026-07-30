@@ -69,6 +69,7 @@ class Camera(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     inference_fps: Mapped[int | None] = mapped_column(Integer)
     people_intelligence_config: Mapped[dict[str, object] | None] = mapped_column(JSON_VARIANT)
     vehicle_intelligence_config: Mapped[dict[str, object] | None] = mapped_column(JSON_VARIANT)
+    object_counting_config: Mapped[dict[str, object] | None] = mapped_column(JSON_VARIANT)
 
     organization = relationship("Organization", back_populates="cameras")
     edge_device = relationship("EdgeDevice", back_populates="cameras")

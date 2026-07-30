@@ -45,6 +45,8 @@ class ConfigSyncResult(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     config_revision: int = Field(ge=0)
+    organization_id: str | None = None
+    edge_device_id: str | None = None
     unchanged: bool = False
     server_time: str
     cameras: list[dict[str, Any]] = Field(default_factory=list)
@@ -90,6 +92,39 @@ class MetricsIngestResult(BaseModel):
     duplicate_count: int = Field(ge=0)
     rejected_count: int = Field(ge=0)
     results: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class RecordingSegmentsResult(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    accepted_count: int = Field(ge=0)
+    duplicate_count: int = Field(ge=0)
+    results: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class EdgeMediaJobItem(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    job_id: str
+    job_type: str
+    camera_id: str
+    site_id: str
+    started_at: str
+    ended_at: str
+    package_format: str
+    source_segments: list[dict[str, Any]] = Field(default_factory=list)
+    upload_url: str
+    upload_headers: dict[str, str] = Field(default_factory=dict)
+    storage_key: str
+    content_type: str
+    width: int | None = None
+    height: int | None = None
+
+
+class EdgeMediaJobBatchResult(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    jobs: list[EdgeMediaJobItem] = Field(default_factory=list)
 
 
 class ModelPerformanceResult(BaseModel):
@@ -272,6 +307,74 @@ class EdgeApiClient:
         except (KeyError, ValidationError) as exc:
             raise EdgeRequestError("The media completion response was invalid.") from exc
 
+    def submit_recording_segments(
+        self,
+        identity: DeviceIdentity,
+        *,
+        segments: list[dict[str, object]],
+    ) -> RecordingSegmentsResult:
+        response = self._request(
+            "POST",
+            "/edge/recording-segments",
+            identity=identity,
+            json={"segments": segments},
+        )
+        try:
+            return RecordingSegmentsResult.model_validate(response["data"])
+        except (KeyError, ValidationError) as exc:
+            raise EdgeRequestError("The recording metadata response was invalid.") from exc
+
+    def list_recording_media_jobs(
+        self,
+        identity: DeviceIdentity,
+        *,
+        limit: int = 10,
+    ) -> EdgeMediaJobBatchResult:
+        response = self._request(
+            "GET",
+            f"/edge/recording-media-jobs?limit={limit}",
+            identity=identity,
+        )
+        try:
+            return EdgeMediaJobBatchResult.model_validate(response["data"])
+        except (KeyError, ValidationError) as exc:
+            raise EdgeRequestError("The recording media job response was invalid.") from exc
+
+    def update_recording_media_job_state(
+        self,
+        identity: DeviceIdentity,
+        *,
+        job_id: str,
+        status: str,
+        failure_code: str | None = None,
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/edge/recording-media-jobs/{job_id}/state",
+            identity=identity,
+            json={"status": status, "failure_code": failure_code},
+        )
+
+    def complete_recording_media_job(
+        self,
+        identity: DeviceIdentity,
+        *,
+        job_id: str,
+        content_type: str,
+        size_bytes: int,
+        checksum_sha256: str,
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/edge/recording-media-jobs/{job_id}/complete",
+            identity=identity,
+            json={
+                "content_type": content_type,
+                "size_bytes": size_bytes,
+                "checksum_sha256": checksum_sha256,
+            },
+        )
+
     def submit_metrics(
         self,
         identity: DeviceIdentity,
@@ -312,6 +415,7 @@ class EdgeApiClient:
         upload_url: str,
         file_path: str,
         content_type: str,
+        extra_headers: dict[str, str] | None = None,
     ) -> None:
         try:
             with open(file_path, "rb") as handle:
@@ -319,7 +423,7 @@ class EdgeApiClient:
                     response = client.put(
                         upload_url,
                         content=handle,
-                        headers={"Content-Type": content_type},
+                        headers={"Content-Type": content_type, **(extra_headers or {})},
                     )
         except (OSError, httpx.TransportError) as exc:
             raise EdgeTemporaryError("Event media could not be uploaded.") from exc

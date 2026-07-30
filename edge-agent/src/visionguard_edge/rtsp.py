@@ -143,7 +143,7 @@ class FFmpegStreamReader:
             "error",
             "-rtsp_transport",
             credential.transport,
-            "-rw_timeout",
+            "-timeout",
             str(int(self.read_timeout_seconds * 1_000_000)),
             "-i",
             url,

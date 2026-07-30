@@ -1,8 +1,15 @@
 # VisionGuard AI - Implementation Plan & Development Roadmap
 
+> [!IMPORTANT]
+> **Vision OS V2 transition notice (29 July 2026):** This June 2026 document is
+> historical planning material, not a current capability, price, accuracy, provider,
+> compliance or launch commitment. Current authority is `MVP_SCOPE.md`,
+> `ARCHITECTURE_V1.md`, `API_CONVENTIONS.md`, `SECURITY_RULES.md`,
+> `IMPLEMENTATION_CHECKLIST.md`, `ROADMAP.md` and `VISION_OS_V2_CAPABILITY_AUDIT.md`.
+> V2 contracts are in `VISION_OS_V2_CONTRACTS.md`. Unsupported features remain planned or absent.
 **Version:** 1.0  
 **Date:** June 2026  
-**Timeline:** 12 weeks to MVP launch  
+**Timeline:** Historical estimate; superseded by evidence-gated delivery in `ROADMAP.md`
 **Team Size:** 2 full-stack engineers
 
 ---
@@ -152,7 +159,7 @@ PHASE 1: MVP (Weeks 1-8)           PHASE 2: Hardening (Weeks 9-10)  PHASE 3: Lau
 
 ### Week 7-8: Polish & Edge Deployment
 
-**Goal:** MVP production-ready, deployable to schools
+**Historical goal (not achieved evidence):** production and pilot acceptance now require the gates in `IMPLEMENTATION_CHECKLIST.md`
 
 #### Week 7 Tasks
 

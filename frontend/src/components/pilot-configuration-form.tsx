@@ -382,7 +382,7 @@ export function PilotConfigurationForm({
             type="number"
           />
         </Field>
-        <Field label="Snapshot retention (days)">
+        <Field label="Snapshot retention policy metadata (days)">
           <input
             className="input"
             defaultValue={existing?.retention_policy.snapshot_days ?? 30}
@@ -392,7 +392,7 @@ export function PilotConfigurationForm({
             type="number"
           />
         </Field>
-        <Field label="Clip retention (days)">
+        <Field label="Clip retention policy metadata (days)">
           <input
             className="input"
             defaultValue={existing?.retention_policy.clip_days ?? 14}
@@ -402,7 +402,7 @@ export function PilotConfigurationForm({
             type="number"
           />
         </Field>
-        <Field label="Metadata retention (days)">
+        <Field label="Event metadata retention policy (days)">
           <input
             className="input"
             defaultValue={existing?.retention_policy.metadata_days ?? 90}
@@ -424,6 +424,11 @@ export function PilotConfigurationForm({
         </label>
       </div>
 
+      <p className="text-xs leading-5 text-steel">
+        Retention values above are recorded policy metadata only. They do not
+        prove that automatic media deletion or retention enforcement is active.
+      </p>
+
       <div className="grid gap-4 md:grid-cols-2">
         <Field label="Hardware profile">
           <select
@@ -433,9 +438,15 @@ export function PilotConfigurationForm({
           >
             <option value="cpu">CPU</option>
             <option value="intel_openvino">Intel iGPU / OpenVINO</option>
-            <option value="nvidia_cuda">NVIDIA CUDA</option>
+            <option value="nvidia_cuda">
+              NVIDIA CUDA (configuration only; unvalidated)
+            </option>
             <option value="nvidia_tensorrt_future">TensorRT future path</option>
           </select>
+          <span className="text-xs font-normal leading-5 text-steel">
+            Hardware selections record intended configuration. They do not prove
+            that an NVIDIA provider executed successfully on this deployment.
+          </span>
         </Field>
         <Field label="CPU">
           <input

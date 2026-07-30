@@ -11,6 +11,13 @@ from visionguard_edge.event_outbox import EventOutbox, default_outbox_path
 from visionguard_edge.hardware import HardwareProfile, hardware_profile
 from visionguard_edge.identity import DeviceIdentity
 from visionguard_edge.multi_camera import MultiCameraEdgeRuntime
+from visionguard_edge.recording.catalog import RecordingCatalogue
+from visionguard_edge.recording.media_worker import RecordingMediaWorker
+from visionguard_edge.recording.playback import EdgePlaybackPackager
+from visionguard_edge.recording.recorder import FFmpegSegmentRecorder
+from visionguard_edge.recording.retention import RecordingRetention
+from visionguard_edge.recording.supervisor import RecordingSupervisor
+from visionguard_edge.recording.sync import RecordingMetadataSync
 from visionguard_edge.resources import BoundedMediaStore
 from visionguard_edge.scheduling import LatestFrameInferenceScheduler
 from visionguard_edge.streams import build_default_stream_manager
@@ -27,6 +34,7 @@ class ProductionRuntimeBundle:
     max_streams: int
     inference_workers: int
     per_model_concurrency: int
+    media_worker: RecordingMediaWorker | None = None
 
 
 def build_production_runtime(
@@ -47,7 +55,12 @@ def build_production_runtime(
         )
     max_streams = min(profile.max_streams, settings.rtsp_max_concurrent_streams)
     capture_fps = min(profile.capture_fps, settings.rtsp_sample_fps)
-    inference_fps = min(profile.inference_fps, settings.ai_inference_fps)
+    requested_inference_fps = (
+        settings.nvidia_target_inference_fps
+        if settings.detector_provider == "nvidia_deepstream"
+        else settings.ai_inference_fps
+    )
+    inference_fps = min(profile.inference_fps, requested_inference_fps)
     workers = settings.inference_worker_count or profile.inference_workers
     per_model = settings.per_model_max_concurrency or profile.per_model_concurrency
     frame_bytes = settings.max_frame_buffer_bytes or profile.max_frame_buffer_bytes
@@ -96,10 +109,65 @@ def build_production_runtime(
         batch_size=settings.event_delivery_batch_size,
         sent_retention_seconds=settings.sent_event_retention_seconds,
     )
+    recording: RecordingSupervisor | None = None
+    media_worker: RecordingMediaWorker | None = None
+    if settings.recording_enabled:
+        recording_root = settings.recording_root or outbox.path.parent / "recordings"
+        catalogue_path = (
+            settings.recording_catalogue_path or outbox.path.parent / "recording-catalogue.sqlite3"
+        )
+        catalogue = RecordingCatalogue(catalogue_path)
+        recorder = FFmpegSegmentRecorder(
+            root=recording_root,
+            catalogue=catalogue,
+            ffmpeg_path=settings.ffmpeg_path,
+            ffprobe_path=settings.ffprobe_path,
+            shutdown_timeout_seconds=settings.shutdown_timeout_seconds,
+        )
+        retention = RecordingRetention(
+            root=recorder.root,
+            catalogue=catalogue,
+            reserve_bytes=settings.recording_storage_reserve_bytes,
+            batch_size=settings.recording_retention_batch_size,
+        )
+        recording = RecordingSupervisor(
+            config_cache=config_cache,
+            credential_store=credential_store,
+            catalogue=catalogue,
+            recorder=recorder,
+            retention=retention,
+            sync=RecordingMetadataSync(
+                identity=identity,
+                client=client,
+                catalogue=catalogue,
+                batch_size=settings.recording_sync_batch_size,
+            ),
+            max_cameras=min(max_streams, settings.recording_max_concurrent_cameras),
+            retry_base_seconds=settings.recording_retry_base_seconds,
+            retry_max_seconds=settings.recording_retry_max_seconds,
+            shutdown_timeout_seconds=settings.shutdown_timeout_seconds,
+        )
+        if settings.recording_media_worker_enabled:
+            media_worker = RecordingMediaWorker(
+                identity=identity,
+                client=client,
+                packager=EdgePlaybackPackager(
+                    root=recorder.root,
+                    work_root=settings.recording_media_work_root
+                    or recorder.root.parent / "recording-media-work",
+                    ffmpeg_path=settings.ffmpeg_path,
+                    ffprobe_path=settings.ffprobe_path,
+                ),
+                poll_interval_seconds=settings.recording_media_job_poll_interval_seconds,
+                max_jobs_per_poll=settings.recording_media_job_batch_size,
+                retry_base_seconds=settings.recording_retry_base_seconds,
+                retry_max_seconds=settings.recording_retry_max_seconds,
+            )
     runtime = MultiCameraEdgeRuntime(
         manager=manager,
         scheduler=scheduler,
         delivery=delivery,
+        recording=recording,
         max_streams=max_streams,
         capture_fps=capture_fps,
         reconcile_interval_seconds=settings.stream_reconcile_interval_seconds,
@@ -108,4 +176,4 @@ def build_production_runtime(
         delivery_interval_seconds=settings.event_delivery_interval_seconds,
         shutdown_timeout_seconds=settings.shutdown_timeout_seconds,
     )
-    return ProductionRuntimeBundle(runtime, profile, max_streams, workers, per_model)
+    return ProductionRuntimeBundle(runtime, profile, max_streams, workers, per_model, media_worker)

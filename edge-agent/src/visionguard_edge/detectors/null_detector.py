@@ -10,6 +10,7 @@ from typing import Any
 from visionguard_edge.detection.contracts import (
     ActionClassifier,
     Detection,
+    DetectorProviderStatus,
     FramePacket,
     InferenceResult,
     ObjectDetector,
@@ -20,6 +21,15 @@ from visionguard_edge.detection.contracts import (
 class NullObjectDetector(ObjectDetector):
     """No-op object detector returning zero detections."""
 
+    def __init__(
+        self,
+        *,
+        configured_provider: str = "unavailable",
+        reason: str = "detector_disabled",
+    ) -> None:
+        self._configured_provider = configured_provider
+        self._reason = reason
+
     @property
     def name(self) -> str:
         return "null_detector"
@@ -27,6 +37,22 @@ class NullObjectDetector(ObjectDetector):
     @property
     def version(self) -> str:
         return "0.0.0"
+
+    @property
+    def provider_name(self) -> str:
+        return "unavailable"
+
+    @property
+    def provider_status(self) -> DetectorProviderStatus:
+        return DetectorProviderStatus(
+            configured_provider=self._configured_provider,
+            active_provider=self.provider_name,
+            available=False,
+            fallback_used=False,
+            reason=self._reason,
+            model_name=self.name,
+            model_version=self.version,
+        )
 
     def detect(self, packet: FramePacket) -> InferenceResult:
         return InferenceResult(
@@ -36,6 +62,7 @@ class NullObjectDetector(ObjectDetector):
             model_version=self.version,
             inference_duration_ms=0.0,
             detections=(),
+            provider_name=self.provider_name,
         )
 
 

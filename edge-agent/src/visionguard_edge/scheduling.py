@@ -16,6 +16,7 @@ class ScheduledFrame:
     priority: int
     model_key: str
     submitted_at: float
+    target_inference_fps: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,7 +116,10 @@ class LatestFrameInferenceScheduler:
         frame: LocalFrame,
         priority: int,
         model_key: str,
+        target_inference_fps: float | None = None,
     ) -> bool:
+        if target_inference_fps is not None and target_inference_fps <= 0:
+            raise ValueError("Per-camera inference FPS must be positive.")
         now = self.clock()
         size = len(frame.buffer)
         with self._condition:
@@ -144,6 +148,7 @@ class LatestFrameInferenceScheduler:
                 priority=priority,
                 model_key=model_key,
                 submitted_at=now,
+                target_inference_fps=target_inference_fps,
             )
             self._buffered_bytes = projected_bytes
             self._condition.notify()
@@ -246,7 +251,15 @@ class LatestFrameInferenceScheduler:
                 for camera_id, item in self._pending.items():
                     if camera_id in self._busy:
                         continue
-                    due = self._last_started.get(camera_id, float("-inf")) + self.inference_interval
+                    interval = (
+                        self.inference_interval
+                        if item.target_inference_fps is None
+                        else max(
+                            self.inference_interval,
+                            1.0 / item.target_inference_fps,
+                        )
+                    )
+                    due = self._last_started.get(camera_id, float("-inf")) + interval
                     if due <= now:
                         eligible.append(item)
                     elif next_due is None or due < next_due:

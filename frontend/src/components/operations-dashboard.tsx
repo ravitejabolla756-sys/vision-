@@ -913,7 +913,7 @@ function EventCopilotSummary({ eventId }: { eventId: string }) {
           </div>
 
           <div className="mt-1 flex items-center justify-between border-t border-slate-200 pt-2 text-[10px] text-steel">
-            <span>AI-generated advisory Ã¢â‚¬â€ verify before acting.</span>
+            <span>AI-generated advisory - verify before acting.</span>
             <button
               onClick={() => handleGenerate(true)}
               className="hover:text-sky-850 font-semibold text-sky-700 underline transition-colors"
